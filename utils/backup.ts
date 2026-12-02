@@ -3,30 +3,33 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
-import { AppSettings, BackupPayload, Counter, DailyLog } from '@/types/japa';
+import { AppSettings, BackupPayload, Counter, DailyLog, SessionLog } from '@/types/japa';
 import { formatLocalDate } from './date';
 
 export function buildBackupPayload(
   counters: Counter[],
   dailyLogs: DailyLog[],
-  settings: AppSettings
+  settings: AppSettings,
+  sessionLogs: SessionLog[] = []
 ): BackupPayload {
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     app: 'Japa Counter',
     settings,
     counters,
     dailyLogs,
+    sessionLogs,
   };
 }
 
 export async function exportBackupToShareSheet(
   counters: Counter[],
   dailyLogs: DailyLog[],
-  settings: AppSettings
+  settings: AppSettings,
+  sessionLogs: SessionLog[] = []
 ): Promise<boolean> {
-  const payload = buildBackupPayload(counters, dailyLogs, settings);
+  const payload = buildBackupPayload(counters, dailyLogs, settings, sessionLogs);
   const json = JSON.stringify(payload, null, 2);
   const fileName = `japa-counter-backup-${formatLocalDate()}.json`;
 
@@ -179,7 +182,8 @@ export async function readAutoBackupPayload(uri: string): Promise<BackupPayload>
 export async function runDailyAutoBackup(
   counters: Counter[],
   dailyLogs: DailyLog[],
-  settings: AppSettings
+  settings: AppSettings,
+  sessionLogs: SessionLog[] = []
 ): Promise<string | null> {
   if (Platform.OS === 'web' || !settings.autoBackupEnabled) {
     return null;
@@ -193,7 +197,7 @@ export async function runDailyAutoBackup(
   const backupDir = new Directory(Paths.document, 'backups');
   backupDir.create({ idempotent: true });
 
-  const payload = buildBackupPayload(counters, dailyLogs, settings);
+  const payload = buildBackupPayload(counters, dailyLogs, settings, sessionLogs);
   const json = JSON.stringify(payload);
   const fileName = `japa-auto-${today}.json`;
   const file = new File(backupDir, fileName);

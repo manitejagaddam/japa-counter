@@ -40,6 +40,20 @@ export type BeadStyle = 'classic' | 'rudraksha' | 'tulsi' | 'sphatik' | 'lotus';
 export type HapticIntensity = 'light' | 'medium' | 'heavy';
 export type CountingVisualMode = 'ring' | 'mala';
 export type MantraFontStyle = 'serif' | 'sans' | 'mono';
+export type SessionMood = 'peaceful' | 'focused' | 'devotional' | 'restless' | 'grateful';
+
+export interface SessionLog {
+  id: string;
+  counterId: string;
+  date: string; // YYYY-MM-DD local time
+  startedAt: string; // ISO timestamp
+  endedAt: string; // ISO timestamp
+  durationSec: number;
+  count: number;
+  malasCompleted: number;
+  mood: SessionMood | null;
+  note: string;
+}
 
 export interface Counter {
   id: string;
@@ -84,6 +98,12 @@ export interface Counter {
   completionMessage: string | null;
   autoCountEnabled: boolean;
   backgroundTint: CounterBackgroundStyle;
+  // Batch 3 goals, anushthan & dedication fields
+  weeklyGoalMalas: number | null;
+  monthlyGoalMalas: number | null;
+  anushthanDays: number | null;
+  anushthanStartDate: string | null; // "YYYY-MM-DD"
+  dedicationText: string | null;
 }
 
 export interface CounterInput {
@@ -119,6 +139,11 @@ export interface CounterInput {
   completionMessage?: string | null;
   autoCountEnabled?: boolean;
   backgroundTint?: CounterBackgroundStyle;
+  weeklyGoalMalas?: number | null;
+  monthlyGoalMalas?: number | null;
+  anushthanDays?: number | null;
+  anushthanStartDate?: string | null;
+  dedicationText?: string | null;
 }
 
 export interface DailyLog {
@@ -165,6 +190,7 @@ export interface AppSettings {
   lastUsedCounterId: string | null;
   favoritePresetIds: string[];
   customPresets: MantraPreset[];
+  streakFreezeDays: number;
 }
 
 export interface BackupPayload {
@@ -174,4 +200,5 @@ export interface BackupPayload {
   settings: AppSettings;
   counters: Counter[];
   dailyLogs: DailyLog[];
+  sessionLogs?: SessionLog[];
 }

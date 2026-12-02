@@ -31,6 +31,7 @@ import { COLOR_BLIND_ACCENT_COLORS, THEMES } from '../constants/themes';
 import { DEFAULT_SETTINGS, sanitizeCounter, sanitizeSettings } from '../db/defaults';
 import { useJapaStore } from '../store/useJapaStore';
 import { buildBackupPayload, parseBackupJson } from '../utils/backup';
+import { calculateStreaks, getLocalHourBucket } from '../utils/date';
 
 describe('Mantra Library & 108 Namavali Integrity', () => {
   test('all built-in 108 Namavali presets contain exact 108 lines in en, hi, and te', () => {
@@ -189,15 +190,76 @@ describe('Japa Store Integration', () => {
     expect(getDailyQuote('2026-12-02').sanskrit.length).toBeGreaterThan(0);
     expect(getPresetMeta(MANTRA_LIBRARY[0]).deity).toBe('shiva');
 
-    // Import backup restores snapshot cleanly
+    // Import backup restores snapshot cleanly (including sessionLogs)
     const backup = buildBackupPayload(
       [sanitizeCounter({ id: 'restored-1', name: 'Restored Japa', totalCount: 54 })],
       [{ counterId: 'restored-1', date: '2026-12-02', count: 54, malasCompleted: 0 }],
-      { ...DEFAULT_SETTINGS, theme: 'amoled' }
+      { ...DEFAULT_SETTINGS, theme: 'amoled', streakFreezeDays: 1 },
+      [
+        {
+          id: 'ses-1',
+          counterId: 'restored-1',
+          date: '2026-12-02',
+          startedAt: '2026-12-02T06:00:00',
+          endedAt: '2026-12-02T06:10:00',
+          durationSec: 600,
+          count: 54,
+          malasCompleted: 0,
+          mood: 'peaceful',
+          note: 'Calm dawn sitting',
+        },
+      ]
     );
     const importedCount = await useJapaStore.getState().importBackup(backup);
     expect(importedCount).toBe(1);
     expect(useJapaStore.getState().counters[0].name).toBe('Restored Japa');
     expect(useJapaStore.getState().settings.theme).toBe('amoled');
+    expect(useJapaStore.getState().settings.streakFreezeDays).toBe(1);
+    expect(useJapaStore.getState().sessionLogs).toHaveLength(1);
+  });
+
+  test('Batch 3: streak freeze math, hour buckets, finishSessionLog, and manual daily log CRUD', async () => {
+    // Streak freeze allowance preserves streak across 1 missed gap day
+    const strict = calculateStreaks(['2026-11-29', '2026-12-01', '2026-12-02'], '2026-12-02', 0);
+    expect(strict.currentStreak).toBe(2);
+    const forgiven = calculateStreaks(['2026-11-29', '2026-12-01', '2026-12-02'], '2026-12-02', 1);
+    expect(forgiven.currentStreak).toBe(3);
+    expect(forgiven.bestStreak).toBe(3);
+
+    // Local time-of-day bucketing
+    const morning = new Date(2026, 11, 2, 7, 30, 0).toISOString();
+    const evening = new Date(2026, 11, 2, 19, 15, 0).toISOString();
+    expect(getLocalHourBucket(morning)).toBe('morning');
+    expect(getLocalHourBucket(evening)).toBe('evening');
+
+    // Finish session & manual past-day edit/delete
+    const c = await useJapaStore.getState().createCounter({
+      name: 'Surya Mantra',
+      weeklyGoalMalas: 7,
+      monthlyGoalMalas: 30,
+      anushthanDays: 11,
+      anushthanStartDate: '2026-12-01',
+      dedicationText: 'For clarity',
+    });
+    expect(c.anushthanDays).toBe(11);
+    expect(c.dedicationText).toBe('For clarity');
+
+    useJapaStore.getState().tapCounter(c.id);
+    const loggedSession = await useJapaStore.getState().finishSessionLog({
+      counterId: c.id,
+      startedAt: morning,
+      durationSec: 120,
+      count: 1,
+      mood: 'focused',
+      note: 'Morning focus',
+    });
+    expect(loggedSession?.mood).toBe('focused');
+    expect(useJapaStore.getState().sessionLogs.map((s) => s.id)).toContain(loggedSession?.id);
+
+    // Add missed past day and verify totalCount syncs accurately
+    await useJapaStore.getState().saveManualDailyLog(c.id, '2026-11-30', 108);
+    expect(useJapaStore.getState().counters.find((item) => item.id === c.id)?.totalCount).toBe(109);
+    await useJapaStore.getState().deletePastDailyLog(c.id, '2026-11-30');
+    expect(useJapaStore.getState().counters.find((item) => item.id === c.id)?.totalCount).toBe(1);
   });
 });

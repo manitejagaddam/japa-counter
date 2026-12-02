@@ -59,6 +59,7 @@ export default function SettingsScreen() {
   const settings = useJapaStore((s) => s.settings);
   const counters = useJapaStore((s) => s.counters);
   const dailyLogs = useJapaStore((s) => s.dailyLogs);
+  const sessionLogs = useJapaStore((s) => s.sessionLogs);
   const updateSettings = useJapaStore((s) => s.updateSettings);
   const flushPendingWrites = useJapaStore((s) => s.flushPendingWrites);
   const importBackup = useJapaStore((s) => s.importBackup);
@@ -87,7 +88,7 @@ export default function SettingsScreen() {
   const handleExport = async () => {
     await flushPendingWrites();
     try {
-      const shared = await exportBackupToShareSheet(counters, dailyLogs, settings);
+      const shared = await exportBackupToShareSheet(counters, dailyLogs, settings, sessionLogs);
       if (shared) {
         Alert.alert(t('app_name'), t('export_success'));
       }
@@ -817,6 +818,43 @@ export default function SettingsScreen() {
               />
             </View>
           )}
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>
+                Streak Freeze Allowance
+              </Text>
+              <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                Forgiveness days before streak resets
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[0, 1, 2].map((days) => {
+                const active = (settings.streakFreezeDays ?? 0) === days;
+                return (
+                  <Pressable
+                    key={days}
+                    onPress={() => void updateSettings({ streakFreezeDays: days })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {days === 0 ? 'Off' : `${days}d`}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
 
           <Pressable
             onPress={() => setConfirmResetOpen(true)}

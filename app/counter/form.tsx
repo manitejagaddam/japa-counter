@@ -36,7 +36,7 @@ import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
 import { Counter, CounterBackgroundStyle, LanguageCode } from '@/types/japa';
-import { formatReminderTime } from '@/utils/date';
+import { addLocalDays, formatLocalDate, formatReminderTime } from '@/utils/date';
 
 export default function CounterFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -99,6 +99,19 @@ export default function CounterFormScreen() {
     existing?.sankalpaTargetCount ? String(existing.sankalpaTargetCount) : ''
   );
   const [sankalpaEndDate, setSankalpaEndDate] = useState(existing?.sankalpaEndDate ?? '');
+  const [weeklyGoalText, setWeeklyGoalText] = useState(
+    existing?.weeklyGoalMalas ? String(existing.weeklyGoalMalas) : ''
+  );
+  const [monthlyGoalText, setMonthlyGoalText] = useState(
+    existing?.monthlyGoalMalas ? String(existing.monthlyGoalMalas) : ''
+  );
+  const [anushthanDays, setAnushthanDays] = useState<number | null>(
+    existing?.anushthanDays ?? null
+  );
+  const [anushthanStartDate, setAnushthanStartDate] = useState(
+    existing?.anushthanStartDate ?? formatLocalDate()
+  );
+  const [dedicationText, setDedicationText] = useState(existing?.dedicationText ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
 
   const [reminderEnabled, setReminderEnabled] = useState(existing?.reminderEnabled ?? false);
@@ -128,6 +141,12 @@ export default function CounterFormScreen() {
     : null;
   const parsedSankalpa = sankalpaTargetText.trim()
     ? Math.max(1, parseInt(sankalpaTargetText, 10) || 1)
+    : null;
+  const parsedWeeklyGoal = weeklyGoalText.trim()
+    ? Math.max(1, parseInt(weeklyGoalText, 10) || 1)
+    : null;
+  const parsedMonthlyGoal = monthlyGoalText.trim()
+    ? Math.max(1, parseInt(monthlyGoalText, 10) || 1)
     : null;
 
   const previewCounter: Counter = useMemo(
@@ -170,6 +189,11 @@ export default function CounterFormScreen() {
       completionMessage: completionMessage.trim() || null,
       autoCountEnabled,
       backgroundTint,
+      weeklyGoalMalas: parsedWeeklyGoal,
+      monthlyGoalMalas: parsedMonthlyGoal,
+      anushthanDays,
+      anushthanStartDate: anushthanDays ? anushthanStartDate.trim() || formatLocalDate() : null,
+      dedicationText: dedicationText.trim() || null,
     }),
     [
       existing?.id,
@@ -191,6 +215,11 @@ export default function CounterFormScreen() {
       referenceAudioUri,
       parsedSankalpa,
       sankalpaEndDate,
+      parsedWeeklyGoal,
+      parsedMonthlyGoal,
+      anushthanDays,
+      anushthanStartDate,
+      dedicationText,
       notes,
       namavaliMode,
       category,
@@ -392,6 +421,11 @@ export default function CounterFormScreen() {
         completionMessage: completionMessage.trim() || null,
         autoCountEnabled,
         backgroundTint,
+        weeklyGoalMalas: parsedWeeklyGoal,
+        monthlyGoalMalas: parsedMonthlyGoal,
+        anushthanDays,
+        anushthanStartDate: anushthanDays ? anushthanStartDate.trim() || formatLocalDate() : null,
+        dedicationText: dedicationText.trim() || null,
       };
 
       if (isEditing && existing) {
@@ -662,6 +696,41 @@ export default function CounterFormScreen() {
                 { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
               ]}
             />
+
+            <View style={styles.goalPairRow}>
+              <View style={styles.goalPairCol}>
+                <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                  Weekly Goal (Malas)
+                </Text>
+                <TextInput
+                  value={weeklyGoalText}
+                  onChangeText={setWeeklyGoalText}
+                  keyboardType="number-pad"
+                  placeholder="Optional"
+                  placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.input,
+                    { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                  ]}
+                />
+              </View>
+              <View style={styles.goalPairCol}>
+                <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                  Monthly Goal (Malas)
+                </Text>
+                <TextInput
+                  value={monthlyGoalText}
+                  onChangeText={setMonthlyGoalText}
+                  keyboardType="number-pad"
+                  placeholder="Optional"
+                  placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.input,
+                    { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                  ]}
+                />
+              </View>
+            </View>
           </View>
 
           {/* Color & Icon */}
@@ -989,6 +1058,79 @@ export default function CounterFormScreen() {
             <Text style={[styles.cardTitle, { color: palette.text }]}>
               {t('sankalpa_section')}
             </Text>
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              Anushthan Mode (Day-by-Day Vow)
+            </Text>
+            <View style={styles.chipRow}>
+              {[null, 11, 21, 40, 41, 108].map((days) => {
+                const selected = anushthanDays === days;
+                return (
+                  <Pressable
+                    key={String(days ?? 'off')}
+                    onPress={() => {
+                      setAnushthanDays(days);
+                      if (days !== null) {
+                        const start = anushthanStartDate.trim() || formatLocalDate();
+                        setAnushthanStartDate(start);
+                        setSankalpaEndDate(addLocalDays(start, days - 1));
+                        if (!sankalpaTargetText.trim() && parsedGoal) {
+                          setSankalpaTargetText(String(parsedGoal * parsedBeads * days));
+                        }
+                      }
+                    }}
+                    style={[
+                      styles.chip,
+                      { backgroundColor: selected ? color : palette.surfaceMuted },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: selected ? '#FFFFFF' : palette.text },
+                      ]}>
+                      {days === null ? 'Off' : `${days}d`}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {anushthanDays !== null ? (
+              <>
+                <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                  Anushthan Start Date (YYYY-MM-DD)
+                </Text>
+                <TextInput
+                  value={anushthanStartDate}
+                  onChangeText={(val) => {
+                    setAnushthanStartDate(val);
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+                      setSankalpaEndDate(addLocalDays(val.trim(), anushthanDays - 1));
+                    }
+                  }}
+                  placeholder={formatLocalDate()}
+                  placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.input,
+                    { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                  ]}
+                />
+              </>
+            ) : null}
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              Dedication / Intention
+            </Text>
+            <TextInput
+              value={dedicationText}
+              onChangeText={setDedicationText}
+              placeholder="e.g. For peace, clarity, and family well-being"
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
 
             <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
               {t('sankalpa_target')}
@@ -1795,5 +1937,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 18,
     gap: 10,
+  },
+  goalPairRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  goalPairCol: {
+    flex: 1,
   },
 });

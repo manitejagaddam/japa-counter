@@ -36,6 +36,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
 import { calculateCountsPerMinute, deriveProgress } from '@/utils/counting';
 import { promptBiometricUnlock } from '@/utils/biometrics';
+import { SessionMood } from '@/types/japa';
 import { formatDuration } from '@/utils/date';
 import {
   playSoundInstant,
@@ -139,13 +140,19 @@ export default function CountingScreen() {
   const adjustCounterCount = useJapaStore((s) => s.adjustCounterCount);
   const updateCounter = useJapaStore((s) => s.updateCounter);
   const updateSettings = useJapaStore((s) => s.updateSettings);
+  const finishSessionLog = useJapaStore((s) => s.finishSessionLog);
   const flushPendingWrites = useJapaStore((s) => s.flushPendingWrites);
 
   // Session metrics
   const [sessionCount, setSessionCount] = useState(0);
   const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [sessionStartedAt, setSessionStartedAt] = useState(() => new Date().toISOString());
   const [sessionPaused, setSessionPaused] = useState(false);
   const [timerResetKey, setTimerResetKey] = useState(0);
+  const [sessionFinishOpen, setSessionFinishOpen] = useState(false);
+  const [sessionMood, setSessionMood] = useState<SessionMood | null>('peaceful');
+  const [sessionNote, setSessionNote] = useState('');
+  const [goalReachedBanner, setGoalReachedBanner] = useState(false);
   const [clockText, setClockText] = useState(() =>
     new Date().toLocaleTimeString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
   );
@@ -405,6 +412,15 @@ export default function CountingScreen() {
     if (!result || result.blocked) return;
 
     setSessionCount((prev) => prev + result.actualDelta);
+
+    // Goal-reached celebration banner when crossing daily target mid-session
+    if (counter.dailyGoalMalas && counter.dailyGoalMalas > 0) {
+      const dailyTargetCount = counter.dailyGoalMalas * Math.max(1, counter.beadsPerMala);
+      if (todayCount < dailyTargetCount && todayCount + result.actualDelta >= dailyTargetCount) {
+        setGoalReachedBanner(true);
+        setTimeout(() => setGoalReachedBanner(false), 3200);
+      }
+    }
 
     // Quarter / Half-Mala optional tick chime
     const nextBead = result.progress.currentBead;
@@ -788,6 +804,21 @@ export default function CountingScreen() {
           ) : null}
 
           <View style={styles.mantraExtraPills}>
+            {counter.dedicationText ? (
+              <View
+                style={[
+                  styles.refAudioPill,
+                  { backgroundColor: `${counterColor}14`, borderColor: `${counterColor}36` },
+                ]}>
+                <Ionicons name="flower-outline" size={14} color={counterColor} />
+                <Text
+                  style={[styles.refAudioText, { color: counterColor }]}
+                  numberOfLines={1}>
+                  {counter.dedicationText}
+                </Text>
+              </View>
+            ) : null}
+
             {counter.referenceAudioUri ? (
               <Pressable
                 onPress={() => {
@@ -909,7 +940,7 @@ export default function CountingScreen() {
                   borderColor: `${counterColor}2E`,
                 },
               ]}>
-          {/* Subtle mala completion / timer completion banner */}
+          {/* Subtle mala completion / timer completion / goal reached banner */}
           {malaBannerCount !== null ? (
             <View
               style={[
@@ -921,6 +952,17 @@ export default function CountingScreen() {
                 {counter.completionMessage
                   ? `${t('mala_complete_toast', { count: malaBannerCount })} · ${counter.completionMessage}`
                   : t('mala_complete_toast', { count: malaBannerCount })}
+              </Text>
+            </View>
+          ) : goalReachedBanner ? (
+            <View
+              style={[
+                styles.malaToast,
+                { backgroundColor: `${palette.success}1E`, borderColor: palette.success },
+              ]}>
+              <Ionicons name="trophy-outline" size={15} color={palette.success} />
+              <Text style={[styles.malaToastText, { color: palette.success }]}>
+                Daily goal reached ({counter.dailyGoalMalas} malas)
               </Text>
             </View>
           ) : timerDoneBanner ? (
@@ -1194,6 +1236,22 @@ export default function CountingScreen() {
               />
             </Pressable>
             <View style={styles.tapPadTopActions}>
+              {sessionCount > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Finish and save session"
+                  hitSlop={8}
+                  onPress={() => setSessionFinishOpen(true)}
+                  style={[
+                    styles.pacingBadge,
+                    { backgroundColor: `${palette.success}1C`, borderColor: `${palette.success}55` },
+                  ]}>
+                  <Ionicons name="checkmark-done-outline" size={13} color={palette.success} />
+                  <Text style={[styles.pacingBadgeText, { color: palette.success }]}>
+                    Finish
+                  </Text>
+                </Pressable>
+              ) : null}
               {countdownSecLeft !== null ? (
                 <Pressable
                   accessibilityRole="button"
@@ -2116,6 +2174,116 @@ export default function CountingScreen() {
         </View>
       </Modal>
 
+      {/* Session Journal / Finish Modal */}
+      <Modal
+        visible={sessionFinishOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSessionFinishOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.modalTitle, { color: palette.text }]}>
+              Finish & Save Session
+            </Text>
+            <Text style={[styles.modalDesc, { color: palette.textSecondary }]}>
+              {sessionCount} chants ({sessionMalas} malas) in {formatDuration(sessionSeconds)}
+            </Text>
+
+            <Text style={[styles.sessionMoodLabel, { color: palette.textSecondary }]}>
+              How did this sitting feel?
+            </Text>
+            <View style={styles.presetWrap}>
+              {(
+                [
+                  { id: 'peaceful', label: 'Peaceful' },
+                  { id: 'focused', label: 'Focused' },
+                  { id: 'devotional', label: 'Devotional' },
+                  { id: 'grateful', label: 'Grateful' },
+                  { id: 'restless', label: 'Restless' },
+                ] as { id: SessionMood; label: string }[]
+              ).map((m) => {
+                const selected = sessionMood === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    onPress={() => setSessionMood(m.id)}
+                    style={[
+                      styles.presetChip,
+                      { backgroundColor: selected ? counterColor : palette.surfaceMuted },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.presetChipText,
+                        { color: selected ? '#FFFFFF' : palette.text, fontSize: 13 },
+                      ]}>
+                      {m.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <TextInput
+              value={sessionNote}
+              onChangeText={setSessionNote}
+              placeholder="Optional reflection or insight..."
+              placeholderTextColor={palette.textMuted}
+              multiline
+              style={[
+                styles.modalInput,
+                {
+                  color: palette.text,
+                  borderColor: palette.border,
+                  backgroundColor: palette.surface,
+                  minHeight: 72,
+                  textAlignVertical: 'top',
+                  fontSize: 14,
+                  fontWeight: '400',
+                },
+              ]}
+            />
+
+            <View style={styles.modalBtns}>
+              <Pressable
+                onPress={() => setSessionFinishOpen(false)}
+                style={[styles.modalBtn, { backgroundColor: palette.surfaceMuted }]}>
+                <Text style={[styles.modalBtnText, { color: palette.textSecondary }]}>
+                  {t('cancel')}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  void (async () => {
+                    await finishSessionLog({
+                      counterId: counter.id,
+                      startedAt: sessionStartedAt,
+                      durationSec: sessionSeconds,
+                      count: sessionCount,
+                      mood: sessionMood,
+                      note: sessionNote,
+                    });
+                    setSessionFinishOpen(false);
+                    setSessionCount(0);
+                    setSessionSeconds(0);
+                    setSessionStartedAt(new Date().toISOString());
+                    setSessionNote('');
+                    setTimerResetKey((k) => k + 1);
+                  })();
+                }}
+                style={[styles.modalBtn, { backgroundColor: counterColor }]}>
+                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>
+                  Save Session
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <ConfirmModal
         visible={confirmResetMalaOpen}
         title={t('reset_mala_title')}
@@ -2830,6 +2998,10 @@ const styles = StyleSheet.create({
   milestoneBtnText: {
     color: '#FFFFFF',
     fontSize: 15,
+    fontWeight: '700',
+  },
+  sessionMoodLabel: {
+    fontSize: 12.5,
     fontWeight: '700',
   },
 });

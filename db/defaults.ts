@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lastUsedCounterId: null,
   favoritePresetIds: [],
   customPresets: [],
+  streakFreezeDays: 0,
 };
 
 export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings {
@@ -52,6 +53,10 @@ export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings
         : [...DEFAULT_MILESTONES],
     favoritePresetIds: Array.isArray(raw.favoritePresetIds) ? raw.favoritePresetIds : [],
     customPresets: Array.isArray(raw.customPresets) ? raw.customPresets : [],
+    streakFreezeDays:
+      typeof raw.streakFreezeDays === 'number' && raw.streakFreezeDays >= 0
+        ? Math.min(2, Math.floor(raw.streakFreezeDays))
+        : 0,
   };
 }
 
@@ -105,6 +110,20 @@ export function sanitizeCounter(c: Partial<Counter> & Pick<Counter, 'id' | 'name
     completionMessage: c.completionMessage ?? null,
     autoCountEnabled: Boolean(c.autoCountEnabled),
     backgroundTint: c.backgroundTint ?? 'none',
+    weeklyGoalMalas:
+      typeof c.weeklyGoalMalas === 'number' && c.weeklyGoalMalas >= 1
+        ? Math.floor(c.weeklyGoalMalas)
+        : null,
+    monthlyGoalMalas:
+      typeof c.monthlyGoalMalas === 'number' && c.monthlyGoalMalas >= 1
+        ? Math.floor(c.monthlyGoalMalas)
+        : null,
+    anushthanDays:
+      typeof c.anushthanDays === 'number' && c.anushthanDays >= 1
+        ? Math.floor(c.anushthanDays)
+        : null,
+    anushthanStartDate: c.anushthanStartDate ?? null,
+    dedicationText: c.dedicationText ?? null,
   };
 }
 
@@ -150,6 +169,11 @@ export function createSeedCounters(): Counter[] {
       completionMessage: null,
       autoCountEnabled: false,
       backgroundTint: 'none',
+      weeklyGoalMalas: null,
+      monthlyGoalMalas: null,
+      anushthanDays: null,
+      anushthanStartDate: null,
+      dedicationText: null,
     },
     {
       id: 'seed-gayatri-mantra',
@@ -192,6 +216,11 @@ export function createSeedCounters(): Counter[] {
       completionMessage: null,
       autoCountEnabled: false,
       backgroundTint: 'none',
+      weeklyGoalMalas: null,
+      monthlyGoalMalas: null,
+      anushthanDays: null,
+      anushthanStartDate: null,
+      dedicationText: null,
     },
     {
       id: 'seed-hare-krishna',
@@ -233,6 +262,11 @@ export function createSeedCounters(): Counter[] {
       completionMessage: null,
       autoCountEnabled: false,
       backgroundTint: 'none',
+      weeklyGoalMalas: null,
+      monthlyGoalMalas: null,
+      anushthanDays: null,
+      anushthanStartDate: null,
+      dedicationText: null,
     },
   ];
 }

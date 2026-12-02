@@ -40,25 +40,66 @@ export function getLastNDays(n: number, endDateStr: string = formatLocalDate()):
  * Computes current and best consecutive day streaks from a list of active YYYY-MM-DD strings.
  * Current streak stays alive if the user chanted today OR yesterday.
  */
+export type TimeOfDayBucket = 'morning' | 'afternoon' | 'evening' | 'night';
+
+export function getLocalHourBucket(isoTimestamp: string): TimeOfDayBucket {
+  const date = new Date(isoTimestamp);
+  const hour = Number.isNaN(date.getTime()) ? 12 : date.getHours();
+  if (hour >= 4 && hour < 12) return 'morning';
+  if (hour >= 12 && hour < 17) return 'afternoon';
+  if (hour >= 17 && hour < 21) return 'evening';
+  return 'night';
+}
+
+export function getWeekStartDate(dateStr: string = formatLocalDate()): string {
+  const d = parseLocalDate(dateStr);
+  const dayOfWeek = d.getDay(); // 0 = Sun, 1 = Mon...
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  return addLocalDays(dateStr, diffToMonday);
+}
+
+export function getMonthPrefix(dateStr: string = formatLocalDate()): string {
+  return dateStr.slice(0, 7);
+}
+
+export function daysBetweenLocalDates(startDateStr: string, endDateStr: string): number {
+  const start = parseLocalDate(startDateStr);
+  const end = parseLocalDate(endDateStr);
+  return Math.round((end.getTime() - start.getTime()) / 86400000);
+}
+
 export function calculateStreaks(
   activeDates: string[],
-  todayStr: string = formatLocalDate()
+  todayStr: string = formatLocalDate(),
+  maxFreezeGaps: number = 0
 ): { currentStreak: number; bestStreak: number } {
   const uniqueSorted = Array.from(new Set(activeDates)).sort();
   if (uniqueSorted.length === 0) {
     return { currentStreak: 0, bestStreak: 0 };
   }
 
-  const dateSet = new Set(uniqueSorted);
+  const freezeLimit = Math.max(0, Math.floor(maxFreezeGaps));
   let bestStreak = 0;
   let running = 0;
   let prevDate: string | null = null;
+  let freezeUsedInBest = 0;
 
   for (const d of uniqueSorted) {
-    if (prevDate !== null && addLocalDays(prevDate, 1) === d) {
-      running += 1;
-    } else {
+    if (prevDate === null) {
       running = 1;
+      freezeUsedInBest = 0;
+    } else {
+      const gapDays = daysBetweenLocalDates(prevDate, d);
+      const missedDays = Math.max(0, gapDays - 1);
+      if (gapDays === 1) {
+        running += 1;
+      } else if (missedDays > 0 && freezeUsedInBest + missedDays <= freezeLimit) {
+        freezeUsedInBest += missedDays;
+        running += 1;
+      } else {
+        running = 1;
+        freezeUsedInBest = 0;
+      }
     }
     if (running > bestStreak) {
       bestStreak = running;
@@ -66,9 +107,35 @@ export function calculateStreaks(
     prevDate = d;
   }
 
+  // Walk backwards from the latest active date (up to yesterday or freezeLimit grace days from today)
   let currentStreak = 0;
-  let cursor = dateSet.has(todayStr) ? todayStr : addLocalDays(todayStr, -1);
-  if (dateSet.has(cursor)) {
+  const sortedDesc = [...uniqueSorted].reverse();
+  const latestActive = sortedDesc[0];
+  const gapFromToday = daysBetweenLocalDates(latestActive, todayStr);
+  // Grace window: today (0), yesterday (1), plus freezeLimit forgiveness days
+  if (gapFromToday >= 0 && gapFromToday <= 1 + freezeLimit) {
+    let freezeUsed = Math.max(0, gapFromToday - 1);
+    currentStreak = 1;
+    let prev = latestActive;
+    for (let i = 1; i < sortedDesc.length; i++) {
+      const older = sortedDesc[i];
+      const gap = daysBetweenLocalDates(older, prev);
+      const missed = Math.max(0, gap - 1);
+      if (gap === 1) {
+        currentStreak += 1;
+        prev = older;
+      } else if (missed > 0 && freezeUsed + missed <= freezeLimit) {
+        freezeUsed += missed;
+        currentStreak += 1;
+        prev = older;
+      } else {
+        break;
+      }
+    }
+  } else if (gapFromToday < 0) {
+    // Future dates in log: still compute trailing chain starting from today if present
+    const dateSet = new Set(uniqueSorted);
+    let cursor = dateSet.has(todayStr) ? todayStr : addLocalDays(todayStr, -1);
     while (dateSet.has(cursor)) {
       currentStreak += 1;
       cursor = addLocalDays(cursor, -1);

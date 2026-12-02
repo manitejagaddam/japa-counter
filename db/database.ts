@@ -1,4 +1,4 @@
-import { AppSettings, BackupPayload, Counter, DailyLog } from '@/types/japa';
+import { AppSettings, BackupPayload, Counter, DailyLog, SessionLog } from '@/types/japa';
 import {
   createSeedCounters,
   DEFAULT_SETTINGS,
@@ -14,6 +14,7 @@ interface WebStoreShape {
   seeded: boolean;
   counters: Counter[];
   dailyLogs: DailyLog[];
+  sessionLogs: SessionLog[];
   settings: AppSettings;
 }
 
@@ -36,6 +37,7 @@ function readStorage(): WebStoreShape {
         seeded: Boolean(parsed.seeded),
         counters: Array.isArray(parsed.counters) ? parsed.counters.map(sanitizeCounter) : [],
         dailyLogs: Array.isArray(parsed.dailyLogs) ? parsed.dailyLogs : [],
+        sessionLogs: Array.isArray(parsed.sessionLogs) ? parsed.sessionLogs : [],
         settings: sanitizeSettings(parsed.settings),
       };
       memoryFallback = data;
@@ -53,6 +55,7 @@ function readStorage(): WebStoreShape {
     seeded: true,
     counters: createSeedCounters(),
     dailyLogs: [],
+    sessionLogs: [],
     settings: { ...DEFAULT_SETTINGS },
   };
   writeStorage(initial);
@@ -73,12 +76,14 @@ function writeStorage(data: WebStoreShape): void {
 export async function loadAllData(): Promise<{
   counters: Counter[];
   dailyLogs: DailyLog[];
+  sessionLogs: SessionLog[];
   settings: AppSettings;
 }> {
   const data = readStorage();
   return {
     counters: data.counters,
     dailyLogs: data.dailyLogs,
+    sessionLogs: data.sessionLogs,
     settings: data.settings,
   };
 }
@@ -101,6 +106,33 @@ export async function deleteCounterById(counterId: string): Promise<void> {
     ...data,
     counters: data.counters.filter((c) => c.id !== counterId),
     dailyLogs: data.dailyLogs.filter((l) => l.counterId !== counterId),
+    sessionLogs: data.sessionLogs.filter((s) => s.counterId !== counterId),
+  });
+}
+
+export async function saveSessionLog(session: SessionLog): Promise<void> {
+  const data = readStorage();
+  const next = [session, ...data.sessionLogs.filter((s) => s.id !== session.id)].slice(0, 500);
+  writeStorage({ ...data, sessionLogs: next });
+}
+
+export async function upsertManualDailyLog(log: DailyLog): Promise<void> {
+  const data = readStorage();
+  const nextLogs = [...data.dailyLogs];
+  const idx = nextLogs.findIndex((item) => item.counterId === log.counterId && item.date === log.date);
+  if (idx >= 0) {
+    nextLogs[idx] = log;
+  } else {
+    nextLogs.unshift(log);
+  }
+  writeStorage({ ...data, dailyLogs: nextLogs });
+}
+
+export async function deleteDailyLogEntry(counterId: string, date: string): Promise<void> {
+  const data = readStorage();
+  writeStorage({
+    ...data,
+    dailyLogs: data.dailyLogs.filter((l) => !(l.counterId === counterId && l.date === date)),
   });
 }
 
@@ -166,6 +198,7 @@ export async function importBackupPayload(payload: BackupPayload): Promise<void>
       count: Math.max(0, l.count),
       malasCompleted: Math.max(0, l.malasCompleted),
     })),
+    sessionLogs: Array.isArray(payload.sessionLogs) ? payload.sessionLogs : [],
     settings: sanitizeSettings({ ...payload.settings, onboardingCompleted: true }),
   };
   writeStorage(next);
@@ -176,6 +209,7 @@ export async function resetAllDatabaseData(): Promise<void> {
     seeded: true,
     counters: [],
     dailyLogs: [],
+    sessionLogs: [],
     settings: { ...DEFAULT_SETTINGS },
   });
 }

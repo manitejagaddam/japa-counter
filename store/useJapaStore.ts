@@ -2,15 +2,27 @@ import { create } from 'zustand';
 import {
   DEFAULT_SETTINGS,
   deleteCounterById,
+  deleteDailyLogEntry,
   importBackupPayload,
   loadAllData,
   persistCountBatch,
   resetAllDatabaseData,
   saveCounter,
+  saveSessionLog,
   saveSettings,
   updateCounterOrders,
+  upsertManualDailyLog,
 } from '@/db/database';
-import { AppSettings, BackupPayload, Counter, CounterInput, DailyLog, MantraPreset } from '@/types/japa';
+import {
+  AppSettings,
+  BackupPayload,
+  Counter,
+  CounterInput,
+  DailyLog,
+  MantraPreset,
+  SessionLog,
+  SessionMood,
+} from '@/types/japa';
 import { runDailyAutoBackup } from '@/utils/backup';
 import {
   applyResetCurrentMala,
@@ -87,6 +99,7 @@ export interface JapaStoreState {
   initialized: boolean;
   counters: Counter[];
   dailyLogs: DailyLog[];
+  sessionLogs: SessionLog[];
   settings: AppSettings;
   todayDate: string;
   undoStackByCounter: Record<string, number[]>;
@@ -118,6 +131,16 @@ export interface JapaStoreState {
   reorderCounters: (orderedActiveIds: string[]) => Promise<void>;
 
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  finishSessionLog: (input: {
+    counterId: string;
+    startedAt: string;
+    durationSec: number;
+    count: number;
+    mood?: SessionMood | null;
+    note?: string;
+  }) => Promise<SessionLog | null>;
+  saveManualDailyLog: (counterId: string, date: string, count: number) => Promise<void>;
+  deletePastDailyLog: (counterId: string, date: string) => Promise<void>;
   toggleFavoritePreset: (presetId: string) => Promise<void>;
   addCustomPreset: (preset: Omit<MantraPreset, 'id' | 'isCustom'>) => Promise<MantraPreset>;
   deleteCustomPreset: (presetId: string) => Promise<void>;
@@ -140,6 +163,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
     initialized: false,
     counters: [],
     dailyLogs: [],
+    sessionLogs: [],
     settings: { ...DEFAULT_SETTINGS },
     todayDate: formatLocalDate(),
     undoStackByCounter: {},
@@ -148,17 +172,18 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
 
     initialize: async () => {
       if (get().initialized) return;
-      const { counters, dailyLogs, settings } = await loadAllData();
+      const { counters, dailyLogs, sessionLogs = [], settings } = await loadAllData();
       const todayDate = formatLocalDate();
       set({
         initialized: true,
         counters: sortCounters(counters),
         dailyLogs,
+        sessionLogs,
         settings,
         todayDate,
       });
       pushWidgetSnapshot(counters, dailyLogs, todayDate);
-      void runDailyAutoBackup(counters, dailyLogs, settings)
+      void runDailyAutoBackup(counters, dailyLogs, settings, sessionLogs)
         .then((backupDate) => {
           if (backupDate) {
             return get().updateSettings({ lastAutoBackupDate: backupDate });
@@ -665,6 +690,20 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         completionMessage: input.completionMessage?.trim() || null,
         autoCountEnabled: Boolean(input.autoCountEnabled),
         backgroundTint: input.backgroundTint ?? 'none',
+        weeklyGoalMalas:
+          input.weeklyGoalMalas && input.weeklyGoalMalas >= 1
+            ? Math.floor(input.weeklyGoalMalas)
+            : null,
+        monthlyGoalMalas:
+          input.monthlyGoalMalas && input.monthlyGoalMalas >= 1
+            ? Math.floor(input.monthlyGoalMalas)
+            : null,
+        anushthanDays:
+          input.anushthanDays && input.anushthanDays >= 1
+            ? Math.floor(input.anushthanDays)
+            : null,
+        anushthanStartDate: input.anushthanStartDate?.trim() || null,
+        dedicationText: input.dedicationText?.trim() || null,
       };
 
       if (counter.reminderEnabled) {
@@ -716,6 +755,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         completionMessage: source.completionMessage,
         autoCountEnabled: source.autoCountEnabled,
         backgroundTint: source.backgroundTint ?? 'none',
+        weeklyGoalMalas: source.weeklyGoalMalas,
+        monthlyGoalMalas: source.monthlyGoalMalas,
+        anushthanDays: source.anushthanDays,
+        anushthanStartDate: source.anushthanStartDate,
+        dedicationText: source.dedicationText,
       });
     },
 
@@ -809,6 +853,32 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
           patch.autoCountEnabled !== undefined ? patch.autoCountEnabled : existing.autoCountEnabled,
         backgroundTint:
           patch.backgroundTint !== undefined ? patch.backgroundTint : existing.backgroundTint,
+        weeklyGoalMalas:
+          patch.weeklyGoalMalas !== undefined
+            ? patch.weeklyGoalMalas && patch.weeklyGoalMalas >= 1
+              ? Math.floor(patch.weeklyGoalMalas)
+              : null
+            : existing.weeklyGoalMalas,
+        monthlyGoalMalas:
+          patch.monthlyGoalMalas !== undefined
+            ? patch.monthlyGoalMalas && patch.monthlyGoalMalas >= 1
+              ? Math.floor(patch.monthlyGoalMalas)
+              : null
+            : existing.monthlyGoalMalas,
+        anushthanDays:
+          patch.anushthanDays !== undefined
+            ? patch.anushthanDays && patch.anushthanDays >= 1
+              ? Math.floor(patch.anushthanDays)
+              : null
+            : existing.anushthanDays,
+        anushthanStartDate:
+          patch.anushthanStartDate !== undefined
+            ? patch.anushthanStartDate?.trim() || null
+            : existing.anushthanStartDate,
+        dedicationText:
+          patch.dedicationText !== undefined
+            ? patch.dedicationText?.trim() || null
+            : existing.dedicationText,
         updatedAt: new Date().toISOString(),
       };
 
@@ -831,6 +901,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       set((state) => ({
         counters: state.counters.filter((c) => c.id !== id),
         dailyLogs: state.dailyLogs.filter((l) => l.counterId !== id),
+        sessionLogs: state.sessionLogs.filter((s) => s.counterId !== id),
       }));
     },
 
@@ -933,6 +1004,87 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       await saveSettings(nextSettings);
     },
 
+    finishSessionLog: async ({ counterId, startedAt, durationSec, count, mood = null, note = '' }) => {
+      const counter = get().counters.find((c) => c.id === counterId);
+      if (!counter || count <= 0) return null;
+      const endedAt = new Date().toISOString();
+      const session: SessionLog = {
+        id: `ses-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        counterId,
+        date: formatLocalDate(new Date(endedAt)),
+        startedAt,
+        endedAt,
+        durationSec: Math.max(0, Math.floor(durationSec)),
+        count: Math.max(0, Math.floor(count)),
+        malasCompleted: Math.floor(Math.max(0, count) / Math.max(1, counter.beadsPerMala)),
+        mood: mood ?? null,
+        note: note.trim(),
+      };
+      await saveSessionLog(session);
+      set((state) => ({
+        sessionLogs: [session, ...state.sessionLogs].slice(0, 500),
+      }));
+      return session;
+    },
+
+    saveManualDailyLog: async (counterId, date, rawCount) => {
+      await get().flushPendingWrites();
+      const state = get();
+      const counter = state.counters.find((c) => c.id === counterId);
+      if (!counter) return;
+
+      const cleanCount = Math.max(0, Math.floor(rawCount));
+      const cleanDate = date.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return;
+
+      const prevLog = state.dailyLogs.find((l) => l.counterId === counterId && l.date === cleanDate);
+      const prevCount = prevLog?.count ?? 0;
+      const delta = cleanCount - prevCount;
+
+      const newLog: DailyLog = {
+        counterId,
+        date: cleanDate,
+        count: cleanCount,
+        malasCompleted: Math.floor(cleanCount / Math.max(1, counter.beadsPerMala)),
+      };
+
+      const nextLogs = [...state.dailyLogs];
+      const existingIdx = nextLogs.findIndex((l) => l.counterId === counterId && l.date === cleanDate);
+      if (cleanCount === 0) {
+        if (existingIdx >= 0) nextLogs.splice(existingIdx, 1);
+        await deleteDailyLogEntry(counterId, cleanDate);
+      } else {
+        if (existingIdx >= 0) {
+          nextLogs[existingIdx] = newLog;
+        } else {
+          nextLogs.unshift(newLog);
+        }
+        await upsertManualDailyLog(newLog);
+      }
+
+      const nextTotal = Math.max(0, counter.totalCount + delta);
+      const updatedCounter: Counter = {
+        ...counter,
+        totalCount: nextTotal,
+        updatedAt: new Date().toISOString(),
+      };
+      await persistCountBatch(
+        [{ id: counterId, totalCount: nextTotal, updatedAt: updatedCounter.updatedAt }],
+        []
+      );
+
+      const nextCounters = state.counters.map((c) => (c.id === counterId ? updatedCounter : c));
+      set({
+        counters: nextCounters,
+        dailyLogs: nextLogs,
+      });
+      pushWidgetSnapshot(nextCounters, nextLogs, state.todayDate);
+    },
+
+    deletePastDailyLog: async (counterId, date) => {
+      await get().saveManualDailyLog(counterId, date, 0);
+    },
+
     toggleFavoritePreset: async (presetId) => {
       const prev = get().settings.favoritePresetIds ?? [];
       const exists = prev.includes(presetId);
@@ -962,10 +1114,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       await get().flushPendingWrites();
       await cancelAllReminders();
       await importBackupPayload(payload);
-      const { counters, dailyLogs, settings } = await loadAllData();
+      const { counters, dailyLogs, sessionLogs = [], settings } = await loadAllData();
       set({
         counters: sortCounters(counters),
         dailyLogs,
+        sessionLogs,
         settings,
         undoStackByCounter: {},
         redoStackByCounter: {},
@@ -988,6 +1141,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       set({
         counters: [],
         dailyLogs: [],
+        sessionLogs: [],
         settings: freshSettings,
         undoStackByCounter: {},
         redoStackByCounter: {},

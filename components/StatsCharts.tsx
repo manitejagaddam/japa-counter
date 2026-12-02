@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Svg, { Rect } from 'react-native-svg';
+import Svg, { Circle, Polyline, Rect } from 'react-native-svg';
 import { useThemePalette } from '@/hooks/useThemePalette';
 
 export interface ChartBarPoint {
@@ -54,6 +54,69 @@ export const BarChart = React.memo(function BarChart({ data, accentColor }: BarC
                 {showLabel ? item.label : ''}
               </Text>
             </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+});
+
+export const LineChart = React.memo(function LineChart({ data, accentColor }: BarChartProps) {
+  const palette = useThemePalette();
+  const { width } = useWindowDimensions();
+  const chartWidth = Math.max(220, Math.min(360, width - 72));
+  const chartHeight = 128;
+  const padX = 14;
+  const padY = 16;
+  const maxValue = Math.max(1, ...data.map((d) => d.value));
+  const count = Math.max(1, data.length);
+  const stepX = count > 1 ? (chartWidth - padX * 2) / (count - 1) : 0;
+
+  const coords = data.map((item, idx) => {
+    const x = count === 1 ? chartWidth / 2 : padX + idx * stepX;
+    const ratio = item.value / maxValue;
+    const y = chartHeight - padY - ratio * (chartHeight - padY * 2);
+    return { x, y, value: item.value, label: item.label };
+  });
+
+  const pointsAttr = coords.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
+  const compact = data.length > 10;
+
+  return (
+    <View style={styles.barChartWrap}>
+      <View style={{ alignItems: 'center' }}>
+        <Svg width={chartWidth} height={chartHeight}>
+          <Polyline
+            fill="none"
+            stroke={accentColor}
+            strokeWidth={2.5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            points={pointsAttr}
+          />
+          {coords.map((pt, idx) => (
+            <Circle
+              key={`${pt.label}-${idx}`}
+              cx={pt.x}
+              cy={pt.y}
+              r={pt.value === maxValue && pt.value > 0 ? 4.5 : 3}
+              fill={pt.value > 0 ? accentColor : palette.surfaceMuted}
+              stroke={palette.surface}
+              strokeWidth={1.5}
+            />
+          ))}
+        </Svg>
+      </View>
+      <View style={[styles.lineLabelsRow, { width: chartWidth, alignSelf: 'center' }]}>
+        {coords.map((pt, idx) => {
+          const showLabel = !compact || idx % 2 === 0 || idx === coords.length - 1;
+          return (
+            <Text
+              key={`lbl-${pt.label}-${idx}`}
+              style={[styles.barLabel, { color: palette.textMuted, flex: 1, textAlign: 'center' }]}
+              numberOfLines={1}>
+              {showLabel ? pt.label : ''}
+            </Text>
           );
         })}
       </View>
@@ -181,6 +244,11 @@ const styles = StyleSheet.create({
   barLabel: {
     fontSize: 10.5,
     marginTop: 6,
+  },
+  lineLabelsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 2,
   },
   heatmapWrap: {
     alignItems: 'center',
