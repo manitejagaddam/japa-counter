@@ -96,22 +96,31 @@ export default function CountingScreen() {
   const auraOpacity = useSharedValue(0);
 
   // Keep awake synchronization
+  const wakeActiveRef = useRef(false);
   useEffect(() => {
     const tag = 'japa-counting-screen';
+    let cancelled = false;
+
     if (settings.keepScreenAwake) {
-      void activateKeepAwakeAsync(tag).catch(() => {});
-    } else {
-      try {
-        deactivateKeepAwake(tag);
-      } catch {
-        // Safe no-op if not active
-      }
+      void activateKeepAwakeAsync(tag)
+        .then(() => {
+          if (!cancelled) {
+            wakeActiveRef.current = true;
+          } else {
+            void deactivateKeepAwake(tag).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    } else if (wakeActiveRef.current) {
+      wakeActiveRef.current = false;
+      void deactivateKeepAwake(tag).catch(() => {});
     }
+
     return () => {
-      try {
-        deactivateKeepAwake(tag);
-      } catch {
-        // Safe cleanup
+      cancelled = true;
+      if (wakeActiveRef.current) {
+        wakeActiveRef.current = false;
+        void deactivateKeepAwake(tag).catch(() => {});
       }
     };
   }, [settings.keepScreenAwake]);
