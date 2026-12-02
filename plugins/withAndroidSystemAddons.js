@@ -200,34 +200,52 @@ class JapaSummaryWidgetProvider : AppWidgetProvider() {
     val todayMalas = prefs.getInt("today_malas", 0)
     val streak = prefs.getInt("streak", 0)
 
-    val deepLink = if (counterId.isNotEmpty()) {
-      "japacounter://counter/$counterId"
-    } else {
-      "japacounter://"
-    }
-
-    for (appWidgetId in appWidgetIds) {
-      val views = RemoteViews(context.packageName, R.layout.japa_widget)
-      views.setTextViewText(R.id.widget_title, counterName)
-      views.setTextViewText(R.id.widget_mantra, mantraText)
-      views.setTextViewText(
-        R.id.widget_stats,
-        "$todayMalas malas • $todayCount today • $streak day streak"
-      )
-
-      val launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
-        setPackage(context.packageName)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      val deepLink = if (counterId.isNotEmpty()) {
+        "japacounter://counter/$counterId"
+      } else {
+        "japacounter://"
       }
-      val pendingIntent = PendingIntent.getActivity(
-        context,
-        appWidgetId,
-        launchIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-      )
-      views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-      appWidgetManager.updateAppWidget(appWidgetId, views)
-    }
+      val quickTapLink = if (counterId.isNotEmpty()) {
+        "japacounter://counter/$counterId?quickTap=1"
+      } else {
+        "japacounter://"
+      }
+
+      for (appWidgetId in appWidgetIds) {
+        val views = RemoteViews(context.packageName, R.layout.japa_widget)
+        views.setTextViewText(R.id.widget_title, counterName)
+        views.setTextViewText(R.id.widget_mantra, mantraText)
+        views.setTextViewText(
+          R.id.widget_stats,
+          "$todayMalas malas • $todayCount today • $streak day streak"
+        )
+
+        val launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
+          setPackage(context.packageName)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+          context,
+          appWidgetId,
+          launchIntent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+
+        val tapIntent = Intent(Intent.ACTION_VIEW, Uri.parse(quickTapLink)).apply {
+          setPackage(context.packageName)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val tapPendingIntent = PendingIntent.getActivity(
+          context,
+          appWidgetId + 10000,
+          tapIntent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setOnClickPendingIntent(R.id.widget_quick_tap, tapPendingIntent)
+
+        appWidgetManager.updateAppWidget(appWidgetId, views)
+      }
   }
 }
 `;
@@ -321,51 +339,104 @@ const WIDGET_BG_XML = `<?xml version="1.0" encoding="utf-8"?>
 </shape>
 `;
 
+const WIDGET_BTN_BG_XML = `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <solid android:color="#C26D27" />
+  <corners android:radius="14dp" />
+</shape>
+`;
+
 const WIDGET_LAYOUT_XML = `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/widget_root"
   android:layout_width="match_parent"
   android:layout_height="match_parent"
   android:background="@drawable/japa_widget_bg"
-  android:orientation="vertical"
+  android:orientation="horizontal"
   android:padding="14dp"
   android:gravity="center_vertical">
 
-  <TextView
-    android:id="@+id/widget_title"
-    android:layout_width="match_parent"
+  <LinearLayout
+    android:layout_width="0dp"
     android:layout_height="wrap_content"
-    android:text="Japa Counter"
-    android:textColor="#C26D27"
-    android:textSize="14sp"
-    android:textStyle="bold"
-    android:maxLines="1"
-    android:ellipsize="end" />
+    android:layout_weight="1"
+    android:orientation="vertical"
+    android:paddingEnd="8dp">
+
+    <TextView
+      android:id="@+id/widget_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:text="Japa Counter"
+      android:textColor="#C26D27"
+      android:textSize="14sp"
+      android:textStyle="bold"
+      android:maxLines="1"
+      android:ellipsize="end" />
+
+    <TextView
+      android:id="@+id/widget_mantra"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="4dp"
+      android:text="ॐ नमः शिवाय"
+      android:textColor="#241911"
+      android:textSize="16sp"
+      android:textStyle="bold"
+      android:maxLines="1"
+      android:ellipsize="end" />
+
+    <TextView
+      android:id="@+id/widget_stats"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:text="0 malas • 0 today • 0 day streak"
+      android:textColor="#6B5749"
+      android:textSize="12sp"
+      android:maxLines="1"
+      android:ellipsize="end" />
+  </LinearLayout>
 
   <TextView
-    android:id="@+id/widget_mantra"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginTop="4dp"
-    android:text="ॐ नमः शिवाय"
-    android:textColor="#241911"
-    android:textSize="16sp"
+    android:id="@+id/widget_quick_tap"
+    android:layout_width="46dp"
+    android:layout_height="46dp"
+    android:background="@drawable/japa_widget_btn_bg"
+    android:text="+1"
+    android:textColor="#FFFFFF"
+    android:textSize="15sp"
     android:textStyle="bold"
-    android:maxLines="1"
-    android:ellipsize="end" />
-
-  <TextView
-    android:id="@+id/widget_stats"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginTop="6dp"
-    android:text="0 malas • 0 today • 0 day streak"
-    android:textColor="#6B5749"
-    android:textSize="12sp"
-    android:maxLines="1"
-    android:ellipsize="end" />
+    android:gravity="center" />
 </LinearLayout>
 `;
+
+function buildShortcutsXml(pkg) {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+    android:shortcutId="new_mantra"
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutShortLabel="@string/shortcut_new_mantra">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:targetPackage="${pkg}"
+      android:data="japacounter://counter/form" />
+  </shortcut>
+  <shortcut
+    android:shortcutId="view_stats"
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutShortLabel="@string/shortcut_view_stats">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:targetPackage="${pkg}"
+      android:data="japacounter://(tabs)/stats" />
+  </shortcut>
+</shortcuts>
+`;
+}
 
 const WIDGET_INFO_XML = `<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -419,13 +490,22 @@ function withAndroidSystemAddons(config) {
       const drawableDir = path.join(resDir, 'drawable');
       const layoutDir = path.join(resDir, 'layout');
       const xmlDir = path.join(resDir, 'xml');
+      const valuesDir = path.join(resDir, 'values');
       fs.mkdirSync(drawableDir, { recursive: true });
       fs.mkdirSync(layoutDir, { recursive: true });
       fs.mkdirSync(xmlDir, { recursive: true });
+      fs.mkdirSync(valuesDir, { recursive: true });
 
       fs.writeFileSync(path.join(drawableDir, 'japa_widget_bg.xml'), WIDGET_BG_XML, 'utf8');
+      fs.writeFileSync(path.join(drawableDir, 'japa_widget_btn_bg.xml'), WIDGET_BTN_BG_XML, 'utf8');
       fs.writeFileSync(path.join(layoutDir, 'japa_widget.xml'), WIDGET_LAYOUT_XML, 'utf8');
       fs.writeFileSync(path.join(xmlDir, 'japa_widget_info.xml'), WIDGET_INFO_XML, 'utf8');
+      fs.writeFileSync(path.join(xmlDir, 'shortcuts.xml'), buildShortcutsXml(pkg), 'utf8');
+      fs.writeFileSync(
+        path.join(valuesDir, 'japa_shortcuts_strings.xml'),
+        `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <string name="shortcut_new_mantra">New Mantra</string>\n  <string name="shortcut_view_stats">Practice Stats</string>\n</resources>\n`,
+        'utf8'
+      );
 
       return modConfig;
     },
@@ -498,6 +578,24 @@ function withAndroidSystemAddons(config) {
           },
         ],
       });
+    }
+
+    const mainActivity = (app.activity || []).find(
+      (a) => a.$?.['android:name'] === '.MainActivity'
+    );
+    if (mainActivity) {
+      mainActivity['meta-data'] = mainActivity['meta-data'] || [];
+      const hasShortcuts = mainActivity['meta-data'].some(
+        (m) => m.$?.['android:name'] === 'android.app.shortcuts'
+      );
+      if (!hasShortcuts) {
+        mainActivity['meta-data'].push({
+          $: {
+            'android:name': 'android.app.shortcuts',
+            'android:resource': '@xml/shortcuts',
+          },
+        });
+      }
     }
 
     return modConfig;

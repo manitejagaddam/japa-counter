@@ -31,7 +31,14 @@ import { COLOR_BLIND_ACCENT_COLORS, THEMES } from '../constants/themes';
 import { DEFAULT_SETTINGS, sanitizeCounter, sanitizeSettings } from '../db/defaults';
 import { useJapaStore } from '../store/useJapaStore';
 import { buildBackupPayload, parseBackupJson } from '../utils/backup';
-import { calculateStreaks, getLocalHourBucket } from '../utils/date';
+import {
+  calculateStreaks,
+  formatLocalDate,
+  formatReminderTime,
+  getLocalHourBucket,
+  getOfflinePanchangInfo,
+  getWeekStartDate,
+} from '../utils/date';
 
 describe('Mantra Library & 108 Namavali Integrity', () => {
   test('all built-in 108 Namavali presets contain exact 108 lines in en, hi, and te', () => {
@@ -261,5 +268,37 @@ describe('Japa Store Integration', () => {
     expect(useJapaStore.getState().counters.find((item) => item.id === c.id)?.totalCount).toBe(109);
     await useJapaStore.getState().deletePastDailyLog(c.id, '2026-11-30');
     expect(useJapaStore.getState().counters.find((item) => item.id === c.id)?.totalCount).toBe(1);
+  });
+
+  test('Batch 4: rollover hour, 12h/24h formatting, firstDayOfWeek, offline panchang & resetSettingsOnly', async () => {
+    // Late-night rollover hour shifts 02:30 AM back to previous calendar day
+    const lateNight = new Date(2026, 11, 2, 2, 30, 0);
+    expect(formatLocalDate(lateNight, 0)).toBe('2026-12-02');
+    expect(formatLocalDate(lateNight, 4)).toBe('2026-12-01');
+
+    // Time formatting & week start day
+    expect(formatReminderTime('19:05', false)).toBe('7:05 PM');
+    expect(formatReminderTime('19:05', true)).toBe('19:05');
+    expect(getWeekStartDate('2026-12-02', 1)).toBe('2026-11-30'); // Wednesday -> Monday
+    expect(getWeekStartDate('2026-12-02', 0)).toBe('2026-11-29'); // Wednesday -> Sunday
+
+    // Offline Panchang lunar computation returns valid paksha & tithi
+    const p = getOfflinePanchangInfo(new Date(2026, 11, 2, 12, 0, 0));
+    expect(['Shukla', 'Krishna']).toContain(p.paksha);
+    expect(p.tithiNumber).toBeGreaterThanOrEqual(1);
+    expect(p.tithiNumber).toBeLessThanOrEqual(15);
+
+    // resetSettingsOnly restores defaults without deleting counters
+    const kept = await useJapaStore.getState().createCounter({ name: 'Preserved Counter' });
+    await useJapaStore.getState().updateSettings({
+      theme: 'high_contrast',
+      dayRolloverHour: 4,
+      timeFormat: '24h',
+    });
+    expect(useJapaStore.getState().settings.theme).toBe('high_contrast');
+    await useJapaStore.getState().resetSettingsOnly();
+    expect(useJapaStore.getState().settings.theme).toBe('saffron');
+    expect(useJapaStore.getState().settings.dayRolloverHour).toBe(0);
+    expect(useJapaStore.getState().counters.map((x) => x.id)).toContain(kept.id);
   });
 });

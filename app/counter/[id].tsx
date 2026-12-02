@@ -39,6 +39,7 @@ import { promptBiometricUnlock } from '@/utils/biometrics';
 import { SessionMood } from '@/types/japa';
 import { formatDuration } from '@/utils/date';
 import {
+  announceCountSpeech,
   playSoundInstant,
   startDroneLoop,
   stopDroneLoop,
@@ -109,7 +110,7 @@ const SessionTimerCell = React.memo(function SessionTimerCell({
 });
 
 export default function CountingScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, quickTap } = useLocalSearchParams<{ id: string; quickTap?: string }>();
   const router = useRouter();
   const palette = useThemePalette();
   const { t } = useTranslation();
@@ -154,7 +155,12 @@ export default function CountingScreen() {
   const [sessionNote, setSessionNote] = useState('');
   const [goalReachedBanner, setGoalReachedBanner] = useState(false);
   const [clockText, setClockText] = useState(() =>
-    new Date().toLocaleTimeString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    new Date().toLocaleTimeString(undefined, {
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: settings.timeFormat !== '24h',
+    })
   );
 
   // Modes & overlays
@@ -169,6 +175,7 @@ export default function CountingScreen() {
   const [displaySheetOpen, setDisplaySheetOpen] = useState(false);
   const [countdownTargetMin, setCountdownTargetMin] = useState<number | null>(null);
   const [countdownSecLeft, setCountdownSecLeft] = useState<number | null>(null);
+  const [intervalBellMin, setIntervalBellMin] = useState<number | null>(null);
   const [timerDoneBanner, setTimerDoneBanner] = useState(false);
   const [refPlaying, setRefPlaying] = useState(false);
   const [notesExpanded, setNotesExpanded] = useState(false);
@@ -243,12 +250,33 @@ export default function CountingScreen() {
           weekday: 'short',
           hour: '2-digit',
           minute: '2-digit',
+          hour12: settings.timeFormat !== '24h',
         })
       );
     updateClock();
     const clockTimer = setInterval(updateClock, 30000);
     return () => clearInterval(clockTimer);
-  }, []);
+  }, [settings.timeFormat]);
+
+  // Independent interval bell timer during practice (e.g. every 1 / 3 / 5 minutes)
+  useEffect(() => {
+    if (!intervalBellMin || lockMode || isPausedAtMala || sessionPaused) return;
+    const intervalTimer = setInterval(() => {
+      playSoundInstant('bowl');
+      if (counter?.hapticsEnabled) {
+        triggerTapHaptic('medium');
+      }
+    }, intervalBellMin * 60 * 1000);
+    return () => clearInterval(intervalTimer);
+  }, [intervalBellMin, lockMode, isPausedAtMala, sessionPaused, counter?.hapticsEnabled]);
+
+  const quickTapHandledRef = useRef(false);
+  useEffect(() => {
+    if (quickTap === '1' && counter?.id && !quickTapHandledRef.current) {
+      quickTapHandledRef.current = true;
+      hardwareTapRef.current();
+    }
+  }, [quickTap, counter?.id]);
 
   useEffect(() => {
     if (lockMode || isPausedAtMala || sessionPaused || sessionCount <= 0) return;
@@ -438,7 +466,11 @@ export default function CountingScreen() {
       quarterMarks.some((m) => prevBead < m && nextBead >= m);
 
     // Instant <50ms tactile + sound feedback
+    const voiceEvery = settings.voiceAnnounceInterval ?? 0;
     if (result.malaCompletedNow) {
+      if (voiceEvery > 0) {
+        announceCountSpeech(`${result.progress.malasCompleted} mala complete`);
+      }
       if (counter.hapticsEnabled) {
         if (result.milestoneHit) {
           triggerMilestoneHaptic();
@@ -477,6 +509,9 @@ export default function CountingScreen() {
       }
       if (counter.soundEnabled && settings.tapSound !== 'none') {
         playSoundInstant(settings.tapSound);
+      }
+      if (voiceEvery > 0 && nextBead > 0 && nextBead % voiceEvery === 0) {
+        announceCountSpeech(String(nextBead));
       }
     }
 
@@ -1760,6 +1795,35 @@ export default function CountingScreen() {
                 onValueChange={(v) => void updateSettings({ leftHandedMode: v })}
                 trackColor={{ true: counterColor }}
               />
+            </View>
+
+            {/* Interval Mindfulness Bell */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                Interval Bell
+              </Text>
+              <View style={styles.segmented}>
+                {([null, 1, 3, 5] as (number | null)[]).map((mins) => {
+                  const active = intervalBellMin === mins;
+                  return (
+                    <Pressable
+                      key={`ib-${String(mins ?? 'off')}`}
+                      onPress={() => setIntervalBellMin(mins)}
+                      style={[
+                        styles.segBtn,
+                        { backgroundColor: active ? counterColor : palette.surfaceMuted },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {mins === null ? 'Off' : `${mins}m`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
 
             {/* Timed Japa Countdown */}

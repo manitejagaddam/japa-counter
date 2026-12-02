@@ -33,13 +33,66 @@ let activeDroneChoice: DroneChoice = 'none';
 
 let activeRefPlayer: AudioPlayer | null = null;
 let activeRefUri: string | null = null;
+let currentChimeVolume = 0.8;
+let currentSilentModeBypass = false;
+
+export async function configureFeedbackAudio(opts: {
+  chimeVolume?: number;
+  playsInSilentMode?: boolean;
+}): Promise<void> {
+  if (typeof opts.chimeVolume === 'number') {
+    currentChimeVolume = Math.max(0.1, Math.min(1, opts.chimeVolume));
+    const keys = Object.keys(loadedPlayers) as Exclude<SoundChoice, 'none'>[];
+    for (const key of keys) {
+      const player = loadedPlayers[key];
+      if (player) {
+        const baseScale = key === 'click' || key === 'rudraksha' ? 0.8 : 1.0;
+        setSafeVolume(player, currentChimeVolume * baseScale);
+      }
+    }
+  }
+  if (
+    typeof opts.playsInSilentMode === 'boolean' &&
+    opts.playsInSilentMode !== currentSilentModeBypass
+  ) {
+    currentSilentModeBypass = opts.playsInSilentMode;
+    try {
+      await setAudioModeAsync({
+        playsInSilentMode: currentSilentModeBypass,
+        shouldPlayInBackground: true,
+        interruptionMode: 'mixWithOthers',
+      });
+    } catch {
+      // Ignore on web or unsupported OS audio sessions
+    }
+  }
+}
+
+export function announceCountSpeech(spokenText: string): void {
+  try {
+    if (
+      Platform.OS === 'web' &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof SpeechSynthesisUtterance !== 'undefined'
+    ) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(spokenText);
+      utter.rate = 0.95;
+      utter.volume = Math.max(0.2, Math.min(1, currentChimeVolume));
+      window.speechSynthesis.speak(utter);
+    }
+  } catch {
+    // Silent fallback when TTS engine is unavailable
+  }
+}
 
 export async function initFeedbackAudio(): Promise<void> {
   if (audioInitialized) return;
   audioInitialized = true;
   try {
     await setAudioModeAsync({
-      playsInSilentMode: false,
+      playsInSilentMode: currentSilentModeBypass,
       shouldPlayInBackground: true,
       interruptionMode: 'mixWithOthers',
     });
@@ -47,7 +100,8 @@ export async function initFeedbackAudio(): Promise<void> {
     for (const key of keys) {
       try {
         const player = createAudioPlayer(SOUND_ASSETS[key]);
-        setSafeVolume(player, key === 'click' || key === 'rudraksha' ? 0.65 : 0.85);
+        const baseScale = key === 'click' || key === 'rudraksha' ? 0.8 : 1.0;
+        setSafeVolume(player, currentChimeVolume * baseScale);
         loadedPlayers[key] = player;
       } catch {
         // Non-fatal on environments without audio output

@@ -1,7 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { AppSettings, BackupPayload, Counter, DailyLog, SessionLog, SessionMood } from '@/types/japa';
 import { normalizeBeadsPerMala, normalizeStepSize } from '@/utils/counting';
-import { createSeedCounters, DEFAULT_SETTINGS, sanitizeCounter, sanitizeSettings } from './defaults';
+import { createSeedCounters, DEFAULT_SETTINGS, sanitizeCounter, sanitizeSettings, sanitizeWeekdays } from './defaults';
 
 export { DEFAULT_SETTINGS };
 
@@ -68,7 +68,9 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       monthly_goal_malas INTEGER,
       anushthan_days INTEGER,
       anushthan_start_date TEXT,
-      dedication_text TEXT
+      dedication_text TEXT,
+      reminder_weekdays TEXT NOT NULL DEFAULT '[0,1,2,3,4,5,6]',
+      secondary_reminder_time TEXT
     );
 
     CREATE TABLE IF NOT EXISTS daily_logs (
@@ -138,6 +140,8 @@ async function ensureCounterColumns(db: SQLite.SQLiteDatabase): Promise<void> {
     ['anushthan_days', 'INTEGER'],
     ['anushthan_start_date', 'TEXT'],
     ['dedication_text', 'TEXT'],
+    ['reminder_weekdays', "TEXT NOT NULL DEFAULT '[0,1,2,3,4,5,6]'"],
+    ['secondary_reminder_time', 'TEXT'],
   ];
   for (const [col, def] of migrations) {
     if (!existing.has(col)) {
@@ -197,6 +201,17 @@ interface CounterRow {
   anushthan_days?: number | null;
   anushthan_start_date?: string | null;
   dedication_text?: string | null;
+  reminder_weekdays?: string | null;
+  secondary_reminder_time?: string | null;
+}
+
+function parseWeekdaysJson(raw?: string | null): number[] {
+  if (!raw) return [0, 1, 2, 3, 4, 5, 6];
+  try {
+    return sanitizeWeekdays(JSON.parse(raw));
+  } catch {
+    return [0, 1, 2, 3, 4, 5, 6];
+  }
 }
 
 function mapRowToCounter(row: CounterRow): Counter {
@@ -224,6 +239,8 @@ function mapRowToCounter(row: CounterRow): Counter {
     pauseOnCompletion: row.pause_on_completion === 1,
     reminderEnabled: row.reminder_enabled === 1,
     reminderTime: row.reminder_time,
+    reminderWeekdays: parseWeekdaysJson(row.reminder_weekdays),
+    secondaryReminderTime: row.secondary_reminder_time ?? null,
     reminderMessage: row.reminder_message,
     notificationId: row.notification_id,
     pacingIntervalSec: row.pacing_interval_sec ?? null,
@@ -268,8 +285,9 @@ async function insertCounterRow(
       sankalpa_end_date, notes, namavali_mode, category,
       locked, hidden, sitting_target_malas, completion_message, auto_count_enabled,
       background_tint, weekly_goal_malas, monthly_goal_malas,
-      anushthan_days, anushthan_start_date, dedication_text
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      anushthan_days, anushthan_start_date, dedication_text,
+      reminder_weekdays, secondary_reminder_time
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       c.id,
       c.name,
@@ -314,6 +332,8 @@ async function insertCounterRow(
       c.anushthanDays ?? null,
       c.anushthanStartDate ?? null,
       c.dedicationText ?? null,
+      JSON.stringify(sanitizeWeekdays(c.reminderWeekdays)),
+      c.secondaryReminderTime ?? null,
     ]
   );
 }

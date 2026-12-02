@@ -60,6 +60,7 @@ This document records the build log, installed addons/packages, important implem
    - **Batch 1**: Added per-counter `category`, `locked`, `hidden` privacy filter, `sittingTargetMalas`, `completionMessage`, `autoCountEnabled` metronome, `backgroundTint` watermarks (`none | lotus | mandala | aura`), `redoLastTap`, ETA to mala finish, jump-to-bead, Night Dimming (`nightDimLevel`), High Contrast theme + Color-Blind safe swatches (`constants/themes.ts`), font-style toggle, tap debounce slider, quarter-mala chimes, swipe-to-count, hold-to-repeat, Reduce Motion, and Daily Inspiration Card in Home.
    - **Batch 2**: Added Home list/grid view & sort modes (`custom | name | last_used | most_chanted`), recent counter badge + quick Resume button, swipeable `Archive` pill, Show Hidden toggle, Mantra Library deity filter (`shiva | vishnu | devi | ganesha | hanuman | universal`), favorite stars, user-saved Custom Presets, Quick Text/CSV-pipe Importer, mantra Share action, Landscape responsive layout on Counting Screen, and Web Notification API fallback banner (`utils/notifications.ts`).
    - **Batch 3**: Added `session_logs` SQLite/Web persistence & `SessionLog` journal modal (`Finish & Save Session` with mood & reflection note), Goal-Reached toast, Weekly/Monthly mala goals, Anushthan presets (`11d | 21d | 40d | 41d | 108d`) with Day-by-Day checklist grid & Dedication pill, Streak Freeze forgiveness (`0 | 1 | 2` days) in `calculateStreaks`, SVG `LineChart` toggle (`Bar | Line`), Date Range filter (`7D | 30D | 90D | All`), Time-of-Day breakdown & Yearly summary, Achievements badges, Two-Counter comparison card, Manual Past-Day History Editor (`+ Add Day` / edit / delete), and Stats Summary `Share.share`.
+   - **Batch 4**: Added global Defaults & Schedule preferences (`defaultBeadsPerMala`, `defaultStepSize`, `timeFormat`, `firstDayOfWeek`, `dayRolloverHour`, `backupReminderDays`, `panchangRemindersEnabled`, `resetSettingsOnly`), audio controls (`chimeVolume`, `playsInSilentMode`, `voiceAnnounceInterval`), counter **Weekday Repeat** + **Second Daily Reminder**, Counting Screen **Interval Mindfulness Bell** (`Off | 1m | 3m | 5m`), offline **Lunar Panchang / Tithi calculator**, `components/JapaGuideModal.tsx` (Mala Rules, How-To, Panchang & Upcoming Sacred Days, Privacy & Changelog), notification permission shortcut, Android Widget `+1` quick-tap deep link, and Android launcher `shortcuts.xml`.
 
 ---
 
@@ -137,6 +138,7 @@ This document records the build log, installed addons/packages, important implem
   - `components/ProgressRing.tsx`
   - `components/StatsCharts.tsx`
   - `components/ConfirmModal.tsx`
+  - `components/JapaGuideModal.tsx`
 - **State & Persistence (`store/`, `db/`)**:
   - `store/useJapaStore.ts`
   - `db/database.native.ts` (iOS/Android SQLite), `db/database.ts` (Web/default `localStorage`), `db/defaults.ts`

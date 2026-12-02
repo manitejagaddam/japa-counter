@@ -12,7 +12,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
 import { Counter, DailyLog } from '@/types/japa';
 import { deriveProgress } from '@/utils/counting';
-import { calculateStreaks } from '@/utils/date';
+import { calculateStreaks, daysBetweenLocalDates, getOfflinePanchangInfo } from '@/utils/date';
 import { playSoundInstant, triggerMalaCompleteHaptic, triggerTapHaptic } from '@/utils/feedback';
 
 export default function HomeScreen() {
@@ -109,6 +109,13 @@ export default function HomeScreen() {
   }, [counters, settings.lastUsedCounterId, showHidden]);
 
   const dailyQuote = useMemo(() => getDailyQuote(todayDate), [todayDate]);
+  const panchangInfo = useMemo(() => getOfflinePanchangInfo(new Date()), []);
+  const backupDue = useMemo(() => {
+    const days = settings.backupReminderDays ?? 0;
+    if (days <= 0 || counters.length === 0) return false;
+    if (!settings.lastAutoBackupDate) return true;
+    return daysBetweenLocalDates(settings.lastAutoBackupDate, todayDate) >= days;
+  }, [settings.backupReminderDays, settings.lastAutoBackupDate, counters.length, todayDate]);
 
   const filteredCounters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -464,6 +471,23 @@ export default function HomeScreen() {
                 </Pressable>
               ) : null}
 
+              {backupDue ? (
+                <Pressable
+                  onPress={() => router.push('/(tabs)/settings')}
+                  style={[
+                    styles.resumeBanner,
+                    { backgroundColor: `${palette.accent}14`, borderColor: `${palette.accent}44` },
+                  ]}>
+                  <View style={styles.resumeLeft}>
+                    <Ionicons name="cloud-download-outline" size={18} color={palette.accent} />
+                    <Text style={[styles.resumeSub, { color: palette.text }]} numberOfLines={1}>
+                      Backup reminder: Export a fresh JSON/CSV snapshot in Settings
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={palette.accent} />
+                </Pressable>
+              ) : null}
+
               {!quoteDismissed ? (
                 <View
                   style={[
@@ -474,9 +498,27 @@ export default function HomeScreen() {
                     <Text style={[styles.quoteSanskrit, { color: palette.accent }]} numberOfLines={1}>
                       {dailyQuote.sanskrit}
                     </Text>
-                    <Pressable hitSlop={8} onPress={() => setQuoteDismissed(true)}>
-                      <Ionicons name="close" size={14} color={palette.textMuted} />
-                    </Pressable>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      {settings.panchangRemindersEnabled || panchangInfo.specialEvent ? (
+                        <View
+                          style={[
+                            styles.headerStatusPill,
+                            {
+                              backgroundColor: `${palette.accent}14`,
+                              borderColor: `${palette.accent}35`,
+                              paddingHorizontal: 8,
+                              paddingVertical: 2,
+                            },
+                          ]}>
+                          <Text style={[styles.headerStatusText, { color: palette.accent, fontSize: 10.5 }]}>
+                            {panchangInfo.moonEmoji} {panchangInfo.specialEvent ?? `${panchangInfo.paksha} ${panchangInfo.tithiName}`}
+                          </Text>
+                        </View>
+                      ) : null}
+                      <Pressable hitSlop={8} onPress={() => setQuoteDismissed(true)}>
+                        <Ionicons name="close" size={14} color={palette.textMuted} />
+                      </Pressable>
+                    </View>
                   </View>
                   <Text style={[styles.quoteText, { color: palette.textSecondary }]}>
                     {dailyQuote.text}

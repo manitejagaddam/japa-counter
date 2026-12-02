@@ -81,6 +81,8 @@ export interface Counter {
   // Reminder settings
   reminderEnabled: boolean;
   reminderTime: string | null; // "HH:MM" 24-hour local time
+  reminderWeekdays: number[]; // 0=Sun..6=Sat
+  secondaryReminderTime: string | null; // Optional second "HH:MM"
   reminderMessage: string | null;
   notificationId: string | null;
   // Add-on fields
@@ -125,6 +127,8 @@ export interface CounterInput {
   pauseOnCompletion?: boolean;
   reminderEnabled?: boolean;
   reminderTime?: string | null;
+  reminderWeekdays?: number[];
+  secondaryReminderTime?: string | null;
   reminderMessage?: string | null;
   pacingIntervalSec?: number | null;
   referenceAudioUri?: string | null;
@@ -191,6 +195,16 @@ export interface AppSettings {
   favoritePresetIds: string[];
   customPresets: MantraPreset[];
   streakFreezeDays: number;
+  defaultBeadsPerMala: number;
+  defaultStepSize: number;
+  timeFormat: '12h' | '24h';
+  firstDayOfWeek: 0 | 1;
+  dayRolloverHour: number;
+  chimeVolume: number;
+  playsInSilentMode: boolean;
+  voiceAnnounceInterval: number;
+  backupReminderDays: number;
+  panchangRemindersEnabled: boolean;
 }
 
 export interface BackupPayload {

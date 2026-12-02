@@ -19,7 +19,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BiometricLockGate } from '@/components/BiometricLockGate';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useJapaStore } from '@/store/useJapaStore';
-import { initFeedbackAudio } from '@/utils/feedback';
+import { initFeedbackAudio, configureFeedbackAudio } from '@/utils/feedback';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -31,6 +31,8 @@ export default function RootLayout() {
   const initialized = useJapaStore((s) => s.initialized);
   const onboardingCompleted = useJapaStore((s) => s.settings.onboardingCompleted);
   const biometricLockEnabled = useJapaStore((s) => s.settings.biometricLockEnabled);
+  const chimeVolume = useJapaStore((s) => s.settings.chimeVolume);
+  const playsInSilentMode = useJapaStore((s) => s.settings.playsInSilentMode);
   const initialize = useJapaStore((s) => s.initialize);
   const flushPendingWrites = useJapaStore((s) => s.flushPendingWrites);
   const refreshTodayDate = useJapaStore((s) => s.refreshTodayDate);
@@ -52,6 +54,10 @@ export default function RootLayout() {
     void initialize();
     void initFeedbackAudio();
   }, [initialize]);
+
+  useEffect(() => {
+    void configureFeedbackAudio({ chimeVolume, playsInSilentMode });
+  }, [chimeVolume, playsInSilentMode]);
 
   useEffect(() => {
     const handleAppState = (nextState: AppStateStatus) => {

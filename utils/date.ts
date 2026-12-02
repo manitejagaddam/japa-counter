@@ -1,10 +1,15 @@
 /**
- * Formats a Date into local YYYY-MM-DD without UTC drift.
+ * Formats a Date into local YYYY-MM-DD without UTC drift, optionally respecting
+ * a custom late-night sadhana rollover hour (e.g. rolloverHour=4 treats 1am-3:59am as yesterday).
  */
-export function formatLocalDate(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
+export function formatLocalDate(date: Date = new Date(), rolloverHour: number = 0): string {
+  const effective = new Date(date.getTime());
+  if (rolloverHour > 0 && effective.getHours() < rolloverHour) {
+    effective.setDate(effective.getDate() - 1);
+  }
+  const year = effective.getFullYear();
+  const month = String(effective.getMonth() + 1).padStart(2, '0');
+  const day = String(effective.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
@@ -51,11 +56,15 @@ export function getLocalHourBucket(isoTimestamp: string): TimeOfDayBucket {
   return 'night';
 }
 
-export function getWeekStartDate(dateStr: string = formatLocalDate()): string {
+export function getWeekStartDate(
+  dateStr: string = formatLocalDate(),
+  firstDayOfWeek: 0 | 1 = 1
+): string {
   const d = parseLocalDate(dateStr);
   const dayOfWeek = d.getDay(); // 0 = Sun, 1 = Mon...
-  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  return addLocalDays(dateStr, diffToMonday);
+  const diff =
+    firstDayOfWeek === 0 ? -dayOfWeek : dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  return addLocalDays(dateStr, diff);
 }
 
 export function getMonthPrefix(dateStr: string = formatLocalDate()): string {
@@ -164,12 +173,86 @@ export function formatDuration(totalSeconds: number): string {
 /**
  * Formats a 24h "HH:MM" string into a friendly 12h or 24h display string.
  */
-export function formatReminderTime(timeStr: string | null): string {
-  if (!timeStr) return '07:00';
+export function formatReminderTime(timeStr: string | null, use24h: boolean = false): string {
+  if (!timeStr) return use24h ? '07:00' : '7:00 AM';
   const [hRaw, mRaw] = timeStr.split(':').map(Number);
-  const h = Number.isFinite(hRaw) ? hRaw : 7;
-  const m = Number.isFinite(mRaw) ? mRaw : 0;
+  const h = Number.isFinite(hRaw) ? Math.min(23, Math.max(0, hRaw)) : 7;
+  const m = Number.isFinite(mRaw) ? Math.min(59, Math.max(0, mRaw)) : 0;
+  if (use24h) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
   const period = h >= 12 ? 'PM' : 'AM';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+export interface OfflinePanchangInfo {
+  paksha: 'Shukla' | 'Krishna';
+  tithiNumber: number; // 1..15 within paksha
+  tithiName: string;
+  specialEvent: 'Ekadashi' | 'Pradosh' | 'Purnima' | 'Amavasya' | null;
+  moonEmoji: string;
+}
+
+const TITHI_NAMES = [
+  'Pratipada',
+  'Dwitiya',
+  'Tritiya',
+  'Chaturthi',
+  'Panchami',
+  'Shashthi',
+  'Saptami',
+  'Ashtami',
+  'Navami',
+  'Dashami',
+  'Ekadashi',
+  'Dwadashi',
+  'Trayodashi',
+  'Chaturdashi',
+  'Purnima',
+];
+
+/**
+ * Offline lunar phase approximation against J2000 reference new moon (2000-01-06 18:14 UTC).
+ * Suitable for daily sadhana reminders (Ekadashi, Pradosh, Purnima, Amavasya) without network access.
+ */
+export function getOfflinePanchangInfo(date: Date = new Date()): OfflinePanchangInfo {
+  const SYNODIC_MONTH = 29.53058867;
+  const REF_NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
+  const noonUtc = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0);
+  const daysSince = (noonUtc - REF_NEW_MOON_MS) / 86400000;
+  const cyclePos = ((daysSince % SYNODIC_MONTH) + SYNODIC_MONTH) % SYNODIC_MONTH;
+  const lunarDayIdx = Math.min(29, Math.floor((cyclePos / SYNODIC_MONTH) * 30)); // 0..29
+
+  const paksha: 'Shukla' | 'Krishna' = lunarDayIdx < 15 ? 'Shukla' : 'Krishna';
+  const tithiNumber = (lunarDayIdx % 15) + 1;
+  const tithiName =
+    paksha === 'Krishna' && tithiNumber === 15 ? 'Amavasya' : TITHI_NAMES[tithiNumber - 1];
+
+  let specialEvent: OfflinePanchangInfo['specialEvent'] = null;
+  if (tithiNumber === 11) specialEvent = 'Ekadashi';
+  else if (tithiNumber === 13) specialEvent = 'Pradosh';
+  else if (paksha === 'Shukla' && tithiNumber === 15) specialEvent = 'Purnima';
+  else if (paksha === 'Krishna' && tithiNumber === 15) specialEvent = 'Amavasya';
+
+  const moonEmoji =
+    paksha === 'Shukla'
+      ? tithiNumber === 15
+        ? '🌕'
+        : tithiNumber >= 8
+          ? '🌔'
+          : '🌒'
+      : tithiNumber === 15
+        ? '🌑'
+        : tithiNumber >= 8
+          ? '🌘'
+          : '🌖';
+
+  return {
+    paksha,
+    tithiNumber,
+    tithiName,
+    specialEvent,
+    moonEmoji,
+  };
 }

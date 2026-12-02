@@ -61,7 +61,7 @@ export default function CounterFormScreen() {
   const [transliteration, setTransliteration] = useState(existing?.transliteration ?? '');
   const [meaning, setMeaning] = useState(existing?.meaning ?? '');
   const [beadsPerMalaText, setBeadsPerMalaText] = useState(
-    String(existing?.beadsPerMala ?? 108)
+    String(existing?.beadsPerMala ?? settings.defaultBeadsPerMala ?? 108)
   );
   const [totalCountText, setTotalCountText] = useState(String(existing?.totalCount ?? 0));
   const [dailyGoalText, setDailyGoalText] = useState(
@@ -72,7 +72,9 @@ export default function CounterFormScreen() {
   const [hapticsEnabled, setHapticsEnabled] = useState(existing?.hapticsEnabled ?? true);
   const [soundEnabled, setSoundEnabled] = useState(existing?.soundEnabled ?? true);
   const [bellOnCompletion, setBellOnCompletion] = useState(existing?.bellOnCompletion ?? true);
-  const [stepSizeText, setStepSizeText] = useState(String(existing?.stepSize ?? 1));
+  const [stepSizeText, setStepSizeText] = useState(
+    String(existing?.stepSize ?? settings.defaultStepSize ?? 1)
+  );
   const [pacingText, setPacingText] = useState(
     existing?.pacingIntervalSec ? String(existing.pacingIntervalSec) : ''
   );
@@ -116,8 +118,18 @@ export default function CounterFormScreen() {
 
   const [reminderEnabled, setReminderEnabled] = useState(existing?.reminderEnabled ?? false);
   const [reminderTime, setReminderTime] = useState(existing?.reminderTime ?? '07:00');
+  const [reminderWeekdays, setReminderWeekdays] = useState<number[]>(
+    existing?.reminderWeekdays ?? [0, 1, 2, 3, 4, 5, 6]
+  );
+  const [secondaryReminderEnabled, setSecondaryReminderEnabled] = useState(
+    Boolean(existing?.secondaryReminderTime)
+  );
+  const [secondaryReminderTime, setSecondaryReminderTime] = useState(
+    existing?.secondaryReminderTime ?? '19:00'
+  );
   const [reminderMessage, setReminderMessage] = useState(existing?.reminderMessage ?? '');
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [showSecondaryTimePicker, setShowSecondaryTimePicker] = useState(false);
 
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryLang, setLibraryLang] = useState<LanguageCode>(language);
@@ -174,6 +186,8 @@ export default function CounterFormScreen() {
       pauseOnCompletion,
       reminderEnabled,
       reminderTime,
+      reminderWeekdays,
+      secondaryReminderTime: secondaryReminderEnabled ? secondaryReminderTime : null,
       reminderMessage,
       notificationId: null,
       pacingIntervalSec: parsedPacing,
@@ -233,6 +247,9 @@ export default function CounterFormScreen() {
       pauseOnCompletion,
       reminderEnabled,
       reminderTime,
+      reminderWeekdays,
+      secondaryReminderEnabled,
+      secondaryReminderTime,
       reminderMessage,
       t,
     ]
@@ -407,6 +424,8 @@ export default function CounterFormScreen() {
         pauseOnCompletion,
         reminderEnabled,
         reminderTime,
+        reminderWeekdays,
+        secondaryReminderTime: secondaryReminderEnabled ? secondaryReminderTime : null,
         reminderMessage,
         pacingIntervalSec: parsedPacing,
         referenceAudioUri,
@@ -1224,7 +1243,7 @@ export default function CounterFormScreen() {
                     style={[styles.timeChip, { backgroundColor: `${color}1F` }]}>
                     <Ionicons name="time-outline" size={16} color={color} />
                     <Text style={[styles.timeChipText, { color }]}>
-                      {formatReminderTime(reminderTime)}
+                      {formatReminderTime(reminderTime, settings.timeFormat === '24h')}
                     </Text>
                   </Pressable>
                 </View>
@@ -1233,6 +1252,7 @@ export default function CounterFormScreen() {
                   <DateTimePicker
                     value={reminderDateObj}
                     mode="time"
+                    is24Hour={settings.timeFormat === '24h'}
                     display={Platform.OS === 'ios' ? 'spinner' : 'default'}
                     onChange={(_event, selectedDate) => {
                       if (Platform.OS !== 'ios') {
@@ -1258,6 +1278,117 @@ export default function CounterFormScreen() {
                       { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
                     ]}
                   />
+                ) : null}
+
+                <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                  Repeat Days
+                </Text>
+                <View style={styles.chipRow}>
+                  {[
+                    { idx: 0, lbl: 'S' },
+                    { idx: 1, lbl: 'M' },
+                    { idx: 2, lbl: 'T' },
+                    { idx: 3, lbl: 'W' },
+                    { idx: 4, lbl: 'T' },
+                    { idx: 5, lbl: 'F' },
+                    { idx: 6, lbl: 'S' },
+                  ].map((d) => {
+                    const active = reminderWeekdays.includes(d.idx);
+                    return (
+                      <Pressable
+                        key={`wd-${d.idx}`}
+                        onPress={() => {
+                          setReminderWeekdays((prev) => {
+                            if (prev.includes(d.idx)) {
+                              const next = prev.filter((item) => item !== d.idx);
+                              return next.length > 0 ? next : prev;
+                            }
+                            return [...prev, d.idx].sort((a, b) => a - b);
+                          });
+                        }}
+                        style={[
+                          styles.chip,
+                          {
+                            paddingHorizontal: 12,
+                            backgroundColor: active ? color : palette.surfaceMuted,
+                          },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.chipText,
+                            { color: active ? '#FFFFFF' : palette.textSecondary },
+                          ]}>
+                          {d.lbl}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.switchRow}>
+                  <Text style={[styles.switchLabel, { color: palette.text }]}>
+                    Evening / Second Reminder
+                  </Text>
+                  <Switch
+                    value={secondaryReminderEnabled}
+                    onValueChange={setSecondaryReminderEnabled}
+                    trackColor={{ true: color }}
+                  />
+                </View>
+
+                {secondaryReminderEnabled ? (
+                  <>
+                    <View style={styles.switchRow}>
+                      <Text style={[styles.switchLabel, { color: palette.text }]}>
+                        Second Time
+                      </Text>
+                      <Pressable
+                        onPress={() => setShowSecondaryTimePicker((v) => !v)}
+                        style={[styles.timeChip, { backgroundColor: `${color}1F` }]}>
+                        <Ionicons name="time-outline" size={16} color={color} />
+                        <Text style={[styles.timeChipText, { color }]}>
+                          {formatReminderTime(secondaryReminderTime, settings.timeFormat === '24h')}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {showSecondaryTimePicker && Platform.OS !== 'web' ? (
+                      <DateTimePicker
+                        value={(() => {
+                          const [h, m] = secondaryReminderTime.split(':').map(Number);
+                          const d = new Date();
+                          d.setHours(Number.isFinite(h) ? h : 19, Number.isFinite(m) ? m : 0, 0, 0);
+                          return d;
+                        })()}
+                        mode="time"
+                        is24Hour={settings.timeFormat === '24h'}
+                        display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                        onChange={(_event, selectedDate) => {
+                          if (Platform.OS !== 'ios') {
+                            setShowSecondaryTimePicker(false);
+                          }
+                          if (selectedDate) {
+                            const hh = String(selectedDate.getHours()).padStart(2, '0');
+                            const mm = String(selectedDate.getMinutes()).padStart(2, '0');
+                            setSecondaryReminderTime(`${hh}:${mm}`);
+                          }
+                        }}
+                      />
+                    ) : null}
+
+                    {showSecondaryTimePicker && Platform.OS === 'web' ? (
+                      <TextInput
+                        value={secondaryReminderTime}
+                        onChangeText={setSecondaryReminderTime}
+                        placeholder="19:00"
+                        placeholderTextColor={palette.textMuted}
+                        style={[
+                          styles.input,
+                          { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                        ]}
+                      />
+                    ) : null}
+                  </>
                 ) : null}
 
                 <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>

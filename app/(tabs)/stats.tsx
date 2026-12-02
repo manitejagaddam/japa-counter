@@ -136,7 +136,7 @@ export default function StatsScreen() {
     const todayEntry = aggregatedByDate.get(todayDate);
     const todayMalas = todayEntry?.malas ?? 0;
 
-    const weekStart = getWeekStartDate(todayDate);
+    const weekStart = getWeekStartDate(todayDate, settings.firstDayOfWeek ?? 1);
     const monthPrefix = getMonthPrefix(todayDate);
     let weekMalas = 0;
     let monthMalas = 0;
@@ -195,6 +195,7 @@ export default function StatsScreen() {
     aggregatedByDate,
     todayDate,
     settings.streakFreezeDays,
+    settings.firstDayOfWeek,
     filteredSessions,
   ]);
 

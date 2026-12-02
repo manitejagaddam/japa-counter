@@ -40,7 +40,31 @@ export const DEFAULT_SETTINGS: AppSettings = {
   favoritePresetIds: [],
   customPresets: [],
   streakFreezeDays: 0,
+  defaultBeadsPerMala: 108,
+  defaultStepSize: 1,
+  timeFormat: '12h',
+  firstDayOfWeek: 1,
+  dayRolloverHour: 0,
+  chimeVolume: 0.8,
+  playsInSilentMode: false,
+  voiceAnnounceInterval: 0,
+  backupReminderDays: 0,
+  panchangRemindersEnabled: false,
 };
+
+const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+
+export function sanitizeWeekdays(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [...ALL_WEEKDAYS];
+  const valid = Array.from(
+    new Set(
+      raw
+        .map((n) => Number(n))
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+    )
+  ).sort((a, b) => a - b);
+  return valid.length > 0 ? valid : [...ALL_WEEKDAYS];
+}
 
 export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings {
   if (!raw) return { ...DEFAULT_SETTINGS };
@@ -57,6 +81,28 @@ export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings
       typeof raw.streakFreezeDays === 'number' && raw.streakFreezeDays >= 0
         ? Math.min(2, Math.floor(raw.streakFreezeDays))
         : 0,
+    defaultBeadsPerMala: normalizeBeadsPerMala(raw.defaultBeadsPerMala ?? 108),
+    defaultStepSize: normalizeStepSize(raw.defaultStepSize ?? 1),
+    timeFormat: raw.timeFormat === '24h' ? '24h' : '12h',
+    firstDayOfWeek: raw.firstDayOfWeek === 0 ? 0 : 1,
+    dayRolloverHour:
+      typeof raw.dayRolloverHour === 'number' && raw.dayRolloverHour >= 0
+        ? Math.min(6, Math.floor(raw.dayRolloverHour))
+        : 0,
+    chimeVolume:
+      typeof raw.chimeVolume === 'number' && raw.chimeVolume >= 0.1
+        ? Math.min(1, Number(raw.chimeVolume))
+        : 0.8,
+    playsInSilentMode: Boolean(raw.playsInSilentMode),
+    voiceAnnounceInterval:
+      typeof raw.voiceAnnounceInterval === 'number' && raw.voiceAnnounceInterval >= 0
+        ? Math.floor(raw.voiceAnnounceInterval)
+        : 0,
+    backupReminderDays:
+      typeof raw.backupReminderDays === 'number' && raw.backupReminderDays >= 0
+        ? Math.floor(raw.backupReminderDays)
+        : 0,
+    panchangRemindersEnabled: Boolean(raw.panchangRemindersEnabled),
   };
 }
 
@@ -86,6 +132,8 @@ export function sanitizeCounter(c: Partial<Counter> & Pick<Counter, 'id' | 'name
     pauseOnCompletion: Boolean(c.pauseOnCompletion),
     reminderEnabled: Boolean(c.reminderEnabled),
     reminderTime: c.reminderTime ?? null,
+    reminderWeekdays: sanitizeWeekdays(c.reminderWeekdays),
+    secondaryReminderTime: c.secondaryReminderTime ?? null,
     reminderMessage: c.reminderMessage ?? null,
     notificationId: c.notificationId ?? null,
     pacingIntervalSec:
@@ -154,6 +202,8 @@ export function createSeedCounters(): Counter[] {
       pauseOnCompletion: false,
       reminderEnabled: false,
       reminderTime: '07:00',
+      reminderWeekdays: [0, 1, 2, 3, 4, 5, 6],
+      secondaryReminderTime: null,
       reminderMessage: null,
       notificationId: null,
       pacingIntervalSec: null,
@@ -201,6 +251,8 @@ export function createSeedCounters(): Counter[] {
       pauseOnCompletion: false,
       reminderEnabled: false,
       reminderTime: '06:30',
+      reminderWeekdays: [0, 1, 2, 3, 4, 5, 6],
+      secondaryReminderTime: null,
       reminderMessage: null,
       notificationId: null,
       pacingIntervalSec: null,
@@ -247,6 +299,8 @@ export function createSeedCounters(): Counter[] {
       pauseOnCompletion: false,
       reminderEnabled: false,
       reminderTime: '19:00',
+      reminderWeekdays: [0, 1, 2, 3, 4, 5, 6],
+      secondaryReminderTime: null,
       reminderMessage: null,
       notificationId: null,
       pacingIntervalSec: null,

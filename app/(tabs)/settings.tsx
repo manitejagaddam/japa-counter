@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Modal,
@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { JapaGuideModal } from '@/components/JapaGuideModal';
 import { ACCENT_COLORS, COLOR_BLIND_ACCENT_COLORS } from '@/constants/themes';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -43,12 +44,17 @@ import {
 } from '@/utils/biometrics';
 import { formatReminderTime } from '@/utils/date';
 import {
+  configureFeedbackAudio,
   playSoundInstant,
   startDroneLoop,
   stopDroneLoop,
   triggerTapHaptic,
   updateDroneVolume,
 } from '@/utils/feedback';
+import {
+  getNotificationPermissionStatus,
+  openAppNotificationSettings,
+} from '@/utils/notifications';
 
 export default function SettingsScreen() {
   const palette = useThemePalette();
@@ -61,17 +67,25 @@ export default function SettingsScreen() {
   const dailyLogs = useJapaStore((s) => s.dailyLogs);
   const sessionLogs = useJapaStore((s) => s.sessionLogs);
   const updateSettings = useJapaStore((s) => s.updateSettings);
+  const resetSettingsOnly = useJapaStore((s) => s.resetSettingsOnly);
   const flushPendingWrites = useJapaStore((s) => s.flushPendingWrites);
   const importBackup = useJapaStore((s) => s.importBackup);
   const resetAllData = useJapaStore((s) => s.resetAllData);
 
   const [milestonesInput, setMilestonesInput] = useState(settings.milestones.join(', '));
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [confirmResetSettingsOpen, setConfirmResetSettingsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [notifStatus, setNotifStatus] = useState<'granted' | 'denied' | 'web'>('web');
   const [privacyExpanded, setPrivacyExpanded] = useState(false);
   const [autoSnapshots, setAutoSnapshots] = useState<AutoBackupEntry[]>([]);
   const [pickerModal, setPickerModal] = useState<
     'language' | 'tapSound' | 'completionSound' | 'export' | 'restore' | null
   >(null);
+
+  useEffect(() => {
+    void getNotificationPermissionStatus().then(setNotifStatus);
+  }, []);
 
   const saveMilestones = () => {
     const parsed = milestonesInput
@@ -536,6 +550,100 @@ export default function SettingsScreen() {
             </View>
           ) : null}
 
+          <View style={styles.droneVolRow}>
+            <Text style={[styles.droneVolLabel, { color: palette.textMuted }]}>
+              Master Chime Volume
+            </Text>
+            <View
+              style={[
+                styles.droneVolTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[0.3, 0.55, 0.8, 1].map((vol) => {
+                const active = Math.abs((settings.chimeVolume ?? 0.8) - vol) < 0.08;
+                return (
+                  <Pressable
+                    key={`ch-${vol}`}
+                    onPress={() => {
+                      void updateSettings({ chimeVolume: vol });
+                      void configureFeedbackAudio({ chimeVolume: vol });
+                    }}
+                    style={[
+                      styles.droneVolBtn,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.droneVolText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {Math.round(vol * 100)}%
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {Platform.OS !== 'web' && (
+            <View style={[styles.switchRow, { borderColor: palette.border }]}>
+              <View style={styles.switchLeft}>
+                <Text style={[styles.switchTitle, { color: palette.text }]}>
+                  Play Audio in Silent Mode
+                </Text>
+                <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                  Bypass phone silent switch during japa
+                </Text>
+              </View>
+              <Switch
+                value={Boolean(settings.playsInSilentMode)}
+                onValueChange={(val) => {
+                  void updateSettings({ playsInSilentMode: val });
+                  void configureFeedbackAudio({ playsInSilentMode: val });
+                }}
+                trackColor={{ false: palette.border, true: palette.accent }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          )}
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>
+                Voice Count Cue
+              </Text>
+              <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                Speak milestone bead marks (Web speech)
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[0, 54, 108].map((iv) => {
+                const active = (settings.voiceAnnounceInterval ?? 0) === iv;
+                return (
+                  <Pressable
+                    key={`vc-${iv}`}
+                    onPress={() => void updateSettings({ voiceAnnounceInterval: iv })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {iv === 0 ? 'Off' : iv}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('haptic_intensity_label')}
           </Text>
@@ -600,6 +708,222 @@ export default function SettingsScreen() {
           </Text>
         </View>
 
+        {/* Practice Defaults & Schedule */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIconBox, { backgroundColor: `${palette.accent}18` }]}>
+              <Ionicons name="options-outline" size={14} color={palette.accent} />
+            </View>
+            <Text style={[styles.sectionTitle, { color: palette.textSecondary }]}>
+              DEFAULTS & SCHEDULE
+            </Text>
+          </View>
+
+          <View style={[styles.switchRow, { borderTopWidth: 0, paddingTop: 2 }]}>
+            <Text style={[styles.switchTitle, { color: palette.text }]}>Default Beads / Mala</Text>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[9, 27, 54, 108].map((b) => {
+                const active = (settings.defaultBeadsPerMala ?? 108) === b;
+                return (
+                  <Pressable
+                    key={`db-${b}`}
+                    onPress={() => void updateSettings({ defaultBeadsPerMala: b })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {b}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <Text style={[styles.switchTitle, { color: palette.text }]}>Default Step Size</Text>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[1, 2, 3, 5].map((st) => {
+                const active = (settings.defaultStepSize ?? 1) === st;
+                return (
+                  <Pressable
+                    key={`ds-${st}`}
+                    onPress={() => void updateSettings({ defaultStepSize: st })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      +{st}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <Text style={[styles.switchTitle, { color: palette.text }]}>Time Format</Text>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {(['12h', '24h'] as const).map((fmt) => {
+                const active = (settings.timeFormat ?? '12h') === fmt;
+                return (
+                  <Pressable
+                    key={fmt}
+                    onPress={() => void updateSettings({ timeFormat: fmt })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {fmt}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <Text style={[styles.switchTitle, { color: palette.text }]}>Week Starts On</Text>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[
+                { val: 1 as const, lbl: 'Mon' },
+                { val: 0 as const, lbl: 'Sun' },
+              ].map((w) => {
+                const active = (settings.firstDayOfWeek ?? 1) === w.val;
+                return (
+                  <Pressable
+                    key={w.lbl}
+                    onPress={() => void updateSettings({ firstDayOfWeek: w.val })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {w.lbl}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>Day Rollover Hour</Text>
+              <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                Late-night sadhana end hour
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[
+                { hr: 0, lbl: '12a' },
+                { hr: 3, lbl: '3a' },
+                { hr: 4, lbl: '4a' },
+                { hr: 5, lbl: '5a' },
+              ].map((opt) => {
+                const active = (settings.dayRolloverHour ?? 0) === opt.hr;
+                return (
+                  <Pressable
+                    key={`rh-${opt.hr}`}
+                    onPress={() => void updateSettings({ dayRolloverHour: opt.hr })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {opt.lbl}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>Show Panchang Tithi</Text>
+              <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                Ekadashi, Purnima & lunar phase
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(settings.panchangRemindersEnabled)}
+              onValueChange={(val) => void updateSettings({ panchangRemindersEnabled: val })}
+              trackColor={{ false: palette.border, true: palette.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          {Platform.OS !== 'web' && (
+            <Pressable
+              onPress={() => void openAppNotificationSettings()}
+              style={({ pressed }) => [
+                styles.selectorRow,
+                { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+              ]}>
+              <View style={styles.selectorLeft}>
+                <Ionicons name="notifications-circle-outline" size={19} color={palette.accent} />
+                <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                  Notification Permissions
+                </Text>
+              </View>
+              <View style={styles.selectorRight}>
+                <Text style={[styles.selectorValue, { color: palette.textSecondary }]}>
+                  {notifStatus === 'granted' ? 'Granted' : 'Open OS Settings'}
+                </Text>
+                <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
+              </View>
+            </Pressable>
+          )}
+        </View>
+
         {/* Daily Reminders Summary per Counter */}
         {activeReminders.length > 0 ? (
           <View
@@ -647,7 +971,9 @@ export default function SettingsScreen() {
                         styles.statusBadgeText,
                         { color: c.reminderEnabled ? palette.accent : palette.textMuted },
                       ]}>
-                      {c.reminderEnabled ? formatReminderTime(c.reminderTime) : t('off')}
+                      {c.reminderEnabled
+                        ? `${formatReminderTime(c.reminderTime, settings.timeFormat === '24h')}${c.secondaryReminderTime ? ` · ${formatReminderTime(c.secondaryReminderTime, settings.timeFormat === '24h')}` : ''}`
+                        : t('off')}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
@@ -856,6 +1182,58 @@ export default function SettingsScreen() {
             </View>
           </View>
 
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>
+                Backup Reminder
+              </Text>
+              <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                Prompt to export fresh backup
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[0, 7, 30].map((days) => {
+                const active = (settings.backupReminderDays ?? 0) === days;
+                return (
+                  <Pressable
+                    key={`br-${days}`}
+                    onPress={() => void updateSettings({ backupReminderDays: days })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {days === 0 ? 'Off' : `${days}d`}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <Pressable
+            onPress={() => setConfirmResetSettingsOpen(true)}
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="refresh-circle-outline" size={19} color={palette.textSecondary} />
+              <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                Reset Settings Only
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
+          </Pressable>
+
           <Pressable
             onPress={() => setConfirmResetOpen(true)}
             style={({ pressed }) => [
@@ -908,6 +1286,21 @@ export default function SettingsScreen() {
           ) : null}
 
           <Pressable
+            onPress={() => setGuideOpen(true)}
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopColor: palette.border, paddingTop: 10, minHeight: 38, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="book-outline" size={18} color={palette.accent} />
+              <Text style={[styles.selectorLabel, { color: palette.accent }]}>
+                Japa Handbook, Rules & Panchang
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={palette.accent} />
+          </Pressable>
+
+          <Pressable
             onPress={() => {
               void updateSettings({ onboardingCompleted: false });
               router.replace('/onboarding');
@@ -926,6 +1319,22 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
       </ScrollView>
+
+      <ConfirmModal
+        visible={confirmResetSettingsOpen}
+        title="Reset Preferences?"
+        body="Restores app theme, audio, and schedule settings to defaults while keeping all your counters and history safe."
+        confirmLabel={t('reset')}
+        cancelLabel={t('cancel')}
+        onCancel={() => setConfirmResetSettingsOpen(false)}
+        onConfirm={() => {
+          void (async () => {
+            setConfirmResetSettingsOpen(false);
+            await resetSettingsOnly();
+            setMilestonesInput(useJapaStore.getState().settings.milestones.join(', '));
+          })();
+        }}
+      />
 
       <ConfirmModal
         visible={confirmResetOpen}
@@ -950,6 +1359,8 @@ export default function SettingsScreen() {
           })();
         }}
       />
+
+      <JapaGuideModal visible={guideOpen} onClose={() => setGuideOpen(false)} />
 
       {/* Clean Picker Bottom Sheet (Language / Tap Sound / Completion Sound) */}
       <Modal
