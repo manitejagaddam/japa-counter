@@ -29,10 +29,10 @@ This document records the build log, installed addons/packages, important implem
    - `npx tsc --noEmit`: fixed RN 0.88 `ColorValue` in `_layout.tsx`, `StyleSheet.absoluteFillObject` -> explicit inset bounds in `CounterCard.tsx` and `[id].tsx`, and `ViewToken` typing in `onboarding.tsx`. **Exited with code 0**.
    - `npm test` (`jest`): **11/11 tests passed** across 1 test suite.
    - `npm run lint` (`expo lint`): auto-configured `eslint.config.js` with `eslint-config-expo@~58.0.4`; fixed React Compiler rules (`SharedValue.set(...)` instead of `.value =` in `useCallback`, removed `useRef().current` access in `onboarding.tsx`, and `Array<T>` -> `T[]`). Re-ran `expo lint`: **0 errors, 0 warnings**.
-7. **Web Bundling Fix (`expo-sqlite` WASM resolution)**
-   - `expo start --web` failed trying to bundle `node_modules/expo-sqlite/web/worker.ts` -> `./wa-sqlite/wa-sqlite.wasm`.
-   - Extracted shared defaults/seeds into `db/defaults.ts` and added `db/database.web.ts` backed by `localStorage`, keeping `db/database.ts` (`expo-sqlite`) strictly for iOS/Android.
-   - Verified `npx expo export --platform web` bundled all 1,589 modules cleanly with exit code 0.
+7. **Web Bundling & `expo-audio` Migration**
+   - Migrated `utils/feedback.ts` from deprecated `expo-av` to `expo-audio` (`createAudioPlayer` + `setAudioModeAsync`).
+   - Isolated `expo-sqlite` strictly into `db/database.native.ts` (iOS/Android) and made `db/database.ts` the web/default `localStorage` persistence module (sharing `db/defaults.ts`) so Metro web bundling never attempts to resolve `expo-sqlite/web/worker.ts` -> `./wa-sqlite/wa-sqlite.wasm`.
+   - Verified `npx expo export --platform web` and `npx expo export --platform android` bundle cleanly with exit code 0.
 
 ---
 
@@ -44,7 +44,7 @@ This document records the build log, installed addons/packages, important implem
 - `react-native-reanimated` (`4.7.1`) & `react-native-gesture-handler` (`~3.3.0`) — 60fps tap pulse, completion aura, and swipe-to-reveal card actions
 - `react-native-svg` (`15.16.0`) — circular progress rings, 108-bead mala ring, and 90-day heatmap
 - `expo-haptics` (`~58.0.8`) — configurable light/medium/heavy tap haptics & completion patterns
-- `expo-av` (`^16.0.8`) — preloaded audio playback for `click.wav`, `bowl.wav`, `bell.wav`
+- `expo-audio` — preloaded low-latency audio playback for `click.wav`, `bowl.wav`, `bell.wav` (replaces deprecated `expo-av`)
 - `expo-notifications` (`~58.1.10`) — daily local reminder scheduling per counter
 - `expo-keep-awake` (`~58.0.4`) — keeps screen awake during meditation sessions
 - `expo-file-system` (`~58.0.15`), `expo-sharing` (`~58.0.24`), `expo-document-picker` (`~58.0.5`) — JSON backup export & import
@@ -61,8 +61,8 @@ This document records the build log, installed addons/packages, important implem
 
 1. **Android Hardware Volume Button Counting (`TODO`)**:
    - Marked explicitly with a `TODO` in `app/counter/[id].tsx`. Expo Managed Workflow / Expo Go cannot intercept physical Android `KEYCODE_VOLUME_UP` / `KEYCODE_VOLUME_DOWN` without a native module or custom Dev Client (e.g., `react-native-keyevent` or a custom Expo config plugin modifying Android `MainActivity.kt`).
-2. **`expo-av` vs `expo-audio`**:
-   - `expo-av` was explicitly requested and installed (`^16.0.8`). Note that recent Expo SDKs have started transitioning toward `expo-audio`; `expo-av` works in the current setup, and audio logic is isolated in `utils/feedback.ts` for a 1-file swap whenever desired.
+2. **`expo-audio` Migration Completed**:
+   - Replaced `expo-av` with `expo-audio` in `utils/feedback.ts` (`createAudioPlayer`, `seekTo(0)`, `play()`) to eliminate SDK deprecation warnings and support web + mobile consistently.
 3. **Modern `expo-file-system` API**:
    - Expo SDK 58 uses the class-based `File` & `Paths` API (`new File(Paths.cache, ...)`) rather than legacy `FileSystem.documentDirectory` strings. `utils/backup.ts` is already written against this modern API.
 4. **Local Notifications on Android/iOS**:
@@ -106,7 +106,7 @@ This document records the build log, installed addons/packages, important implem
   - `components/ConfirmModal.tsx`
 - **State & Persistence (`store/`, `db/`)**:
   - `store/useJapaStore.ts`
-  - `db/database.ts`, `db/database.web.ts`, `db/defaults.ts`
+  - `db/database.native.ts` (iOS/Android SQLite), `db/database.ts` (Web/default `localStorage`), `db/defaults.ts`
 - **Logic & Utilities (`utils/`, `hooks/`, `constants/`, `i18n/`, `types/`)**:
   - `types/japa.ts`
   - `utils/counting.ts`, `utils/date.ts`, `utils/feedback.ts`, `utils/notifications.ts`, `utils/backup.ts`

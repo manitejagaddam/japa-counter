@@ -1,4 +1,4 @@
-import { Audio } from 'expo-av';
+import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { HapticIntensity, SoundChoice } from '@/types/japa';
@@ -9,47 +9,52 @@ const SOUND_ASSETS: Record<Exclude<SoundChoice, 'none'>, number> = {
   bell: require('../assets/sounds/bell.wav'),
 };
 
-const loadedSounds: Partial<Record<Exclude<SoundChoice, 'none'>, Audio.Sound>> = {};
+const loadedPlayers: Partial<Record<Exclude<SoundChoice, 'none'>, AudioPlayer>> = {};
 let audioInitialized = false;
 
 export async function initFeedbackAudio(): Promise<void> {
-  if (audioInitialized || Platform.OS === 'web') return;
+  if (audioInitialized) return;
   audioInitialized = true;
   try {
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS: false,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: true,
+    await setAudioModeAsync({
+      playsInSilentMode: false,
+      shouldPlayInBackground: false,
+      interruptionMode: 'mixWithOthers',
     });
     const keys: Array<Exclude<SoundChoice, 'none'>> = ['click', 'bowl', 'bell'];
-    await Promise.all(
-      keys.map(async (key) => {
-        try {
-          const { sound } = await Audio.Sound.createAsync(SOUND_ASSETS[key], {
-            shouldPlay: false,
-            volume: key === 'click' ? 0.65 : 0.85,
-          });
-          loadedSounds[key] = sound;
-        } catch {
-          // Non-fatal on simulators without audio device
-        }
-      })
-    );
+    for (const key of keys) {
+      try {
+        const player = createAudioPlayer(SOUND_ASSETS[key]);
+        player.volume = key === 'click' ? 0.65 : 0.85;
+        loadedPlayers[key] = player;
+      } catch {
+        // Non-fatal on simulators or environments without audio output
+      }
+    }
   } catch {
     // Ignore audio initialization failure
   }
 }
 
 export function playSoundInstant(choice: SoundChoice): void {
-  if (choice === 'none' || Platform.OS === 'web') return;
-  const sound = loadedSounds[choice];
-  if (!sound) {
+  if (choice === 'none') return;
+  const player = loadedPlayers[choice];
+  if (!player) {
     void initFeedbackAudio();
     return;
   }
-  void sound.replayAsync().catch(() => {
-    // Ignore occasional replay overlap race
-  });
+  void player
+    .seekTo(0)
+    .then(() => {
+      player.play();
+    })
+    .catch(() => {
+      try {
+        player.play();
+      } catch {
+        // Ignore rapid-tap playback race
+      }
+    });
 }
 
 export function triggerTapHaptic(intensity: HapticIntensity): void {

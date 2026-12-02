@@ -9,7 +9,7 @@ A calm, offline-first React Native + Expo mobile app for counting mantra chants 
 - **Optimized Counting Screen**:
   - Prominent Devanagari/script mantra display (`Noto Serif Devanagari` / `Noto Sans Devanagari`) with adjustable font size and toggles for transliteration and meaning.
   - Switchable **108-Bead Mala** visual (with Sumero/Guru bead) or **Circular Progress Ring**.
-  - Instant (`onPressIn`) lower-2/3 tap zone with Reanimated pulse, `expo-haptics`, and preloaded `expo-av` audio (`bell`, `bowl`, `click`).
+  - Instant (`onPressIn`) lower-2/3 tap zone with Reanimated pulse, `expo-haptics`, and preloaded `expo-audio` sound playback (`bell`, `bowl`, `click`).
   - Live session stats: current bead, malas completed, total count, today's count, session count, session timer, and counts-per-minute.
   - Controls: Undo stack, `-`/`+` adjust, custom step size, reset current mala, reset all (with confirmation), manual count edit, **Pocket Lock Mode** (1.2s long-press to unlock), **Keep Screen Awake** (`expo-keep-awake`), **Distraction-Free Fullscreen**, and **Left-Handed / One-Handed** layout mirroring.
 - **Mala Completion & Milestones**:
@@ -45,7 +45,7 @@ __tests__/              # Jest unit tests for counting logic and local midnight 
 - **App Name & Bundle ID**: Update `expo.name`, `expo.slug`, `expo.scheme`, `expo.ios.bundleIdentifier`, and `expo.android.package` in `app.json` (and `app_name` in `i18n/en.ts` / `i18n/hi.ts`).
 - **Themes & Colors**: Edit `THEMES` and `ACCENT_COLORS` in `constants/themes.ts`.
 - **Mantra Library**: Add or edit entries in `MANTRA_LIBRARY` inside `constants/mantras.ts`.
-- **Default Seeded Counters**: Edit `seedInitialCounters` in `db/database.ts`.
+- **Default Seeded Counters**: Edit `createSeedCounters` in `db/defaults.ts`.
 - **Languages**: Add a new dictionary file under `i18n/` (matching `TranslationKey` from `i18n/en.ts`) and register it in `i18n/index.ts` and `app/(tabs)/settings.tsx`.
 - **Audio Assets**: Replace `assets/sounds/bell.wav`, `bowl.wav`, or `click.wav` with your own custom audio files.
 
