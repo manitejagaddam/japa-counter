@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   Alert,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -13,7 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { ACCENT_COLORS } from '@/constants/themes';
 import { useThemePalette } from '@/hooks/useThemePalette';
@@ -49,6 +50,7 @@ export default function SettingsScreen() {
   const palette = useThemePalette();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const settings = useJapaStore((s) => s.settings);
   const counters = useJapaStore((s) => s.counters);
@@ -60,6 +62,9 @@ export default function SettingsScreen() {
 
   const [milestonesInput, setMilestonesInput] = useState(settings.milestones.join(', '));
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [pickerModal, setPickerModal] = useState<'language' | 'tapSound' | 'completionSound' | null>(
+    null
+  );
 
   const saveMilestones = () => {
     const parsed = milestonesInput
@@ -166,12 +171,12 @@ export default function SettingsScreen() {
     { id: 'heavy', label: t('haptic_heavy') },
   ];
 
-  const beadOptions: { id: BeadStyle; label: string }[] = [
-    { id: 'classic', label: t('bead_classic') },
-    { id: 'rudraksha', label: t('bead_rudraksha') },
-    { id: 'tulsi', label: t('bead_tulsi') },
-    { id: 'sphatik', label: t('bead_sphatik') },
-    { id: 'lotus', label: t('bead_lotus') },
+  const beadOptions: { id: BeadStyle; label: string; dotColor: string }[] = [
+    { id: 'classic', label: t('bead_classic'), dotColor: settings.accentColor },
+    { id: 'rudraksha', label: t('bead_rudraksha'), dotColor: '#7D431D' },
+    { id: 'tulsi', label: t('bead_tulsi'), dotColor: '#B88652' },
+    { id: 'sphatik', label: t('bead_sphatik'), dotColor: '#C5D8E8' },
+    { id: 'lotus', label: t('bead_lotus'), dotColor: '#D97C8B' },
   ];
 
   const langOptions: { id: LanguageCode; label: string }[] = [
@@ -187,6 +192,12 @@ export default function SettingsScreen() {
   ];
 
   const activeReminders = counters.filter((c) => !c.archived);
+  const selectedLangLabel =
+    langOptions.find((l) => l.id === settings.language)?.label ?? t('lang_en');
+  const selectedTapSoundLabel =
+    soundOptions.find((s) => s.id === settings.tapSound)?.label ?? t('sound_click');
+  const selectedCompletionSoundLabel =
+    soundOptions.find((s) => s.id === settings.completionSound)?.label ?? t('sound_bell');
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
@@ -206,7 +217,7 @@ export default function SettingsScreen() {
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('theme_label')}
           </Text>
-          <View style={styles.chipRow}>
+          <View style={[styles.segmentedTrack, { backgroundColor: palette.surfaceMuted }]}>
             {themeOptions.map((opt) => {
               const selected = settings.theme === opt.id;
               return (
@@ -214,13 +225,15 @@ export default function SettingsScreen() {
                   key={opt.id}
                   onPress={() => void updateSettings({ theme: opt.id })}
                   style={[
-                    styles.chip,
-                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
+                    styles.segmentedItem,
+                    selected && { backgroundColor: palette.accent },
                   ]}>
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
                     style={[
-                      styles.chipText,
-                      { color: selected ? '#FFFFFF' : palette.text },
+                      styles.segmentedText,
+                      { color: selected ? '#FFFFFF' : palette.textSecondary },
                     ]}>
                     {opt.label}
                   </Text>
@@ -236,6 +249,7 @@ export default function SettingsScreen() {
             {ACCENT_COLORS.map((hex) => (
               <Pressable
                 key={hex}
+                hitSlop={4}
                 onPress={() => void updateSettings({ accentColor: hex })}
                 style={[
                   styles.swatch,
@@ -245,7 +259,7 @@ export default function SettingsScreen() {
                   },
                 ]}>
                 {settings.accentColor === hex ? (
-                  <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                  <Ionicons name="checkmark" size={15} color="#FFFFFF" />
                 ) : null}
               </Pressable>
             ))}
@@ -254,7 +268,10 @@ export default function SettingsScreen() {
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('bead_style_label')}
           </Text>
-          <View style={styles.chipRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.beadStrip}>
             {beadOptions.map((opt) => {
               const selected = settings.beadStyle === opt.id;
               return (
@@ -262,9 +279,20 @@ export default function SettingsScreen() {
                   key={opt.id}
                   onPress={() => void updateSettings({ beadStyle: opt.id })}
                   style={[
-                    styles.chip,
-                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
+                    styles.beadPill,
+                    {
+                      backgroundColor: selected ? palette.accent : palette.surfaceMuted,
+                    },
                   ]}>
+                  <View
+                    style={[
+                      styles.beadDot,
+                      {
+                        backgroundColor: opt.dotColor,
+                        borderColor: selected ? '#FFFFFF' : palette.border,
+                      },
+                    ]}
+                  />
                   <Text
                     style={[
                       styles.chipText,
@@ -275,33 +303,27 @@ export default function SettingsScreen() {
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
 
-          <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
-            {t('language_label')}
-          </Text>
-          <View style={styles.chipRow}>
-            {langOptions.map((opt) => {
-              const selected = settings.language === opt.id;
-              return (
-                <Pressable
-                  key={opt.id}
-                  onPress={() => void updateSettings({ language: opt.id })}
-                  style={[
-                    styles.chip,
-                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: selected ? '#FFFFFF' : palette.text },
-                    ]}>
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Pressable
+            onPress={() => setPickerModal('language')}
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="language-outline" size={19} color={palette.accent} />
+              <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                {t('language_label')}
+              </Text>
+            </View>
+            <View style={styles.selectorRight}>
+              <Text style={[styles.selectorValue, { color: palette.textSecondary }]} numberOfLines={1}>
+                {selectedLangLabel}
+              </Text>
+              <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
+            </View>
+          </Pressable>
         </View>
 
         {/* Sound & Haptics */}
@@ -314,68 +336,50 @@ export default function SettingsScreen() {
             {t('section_feedback')}
           </Text>
 
-          <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
-            {t('tap_sound_label')}
-          </Text>
-          <View style={styles.chipRow}>
-            {soundOptions.map((opt) => {
-              const selected = settings.tapSound === opt.id;
-              return (
-                <Pressable
-                  key={opt.id}
-                  onPress={() => {
-                    void updateSettings({ tapSound: opt.id });
-                    playSoundInstant(opt.id);
-                  }}
-                  style={[
-                    styles.chip,
-                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: selected ? '#FFFFFF' : palette.text },
-                    ]}>
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Pressable
+            onPress={() => setPickerModal('tapSound')}
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopWidth: 0, paddingTop: 4, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="volume-medium-outline" size={19} color={palette.accent} />
+              <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                {t('tap_sound_label')}
+              </Text>
+            </View>
+            <View style={styles.selectorRight}>
+              <Text style={[styles.selectorValue, { color: palette.textSecondary }]} numberOfLines={1}>
+                {selectedTapSoundLabel}
+              </Text>
+              <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
+            </View>
+          </Pressable>
 
-          <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
-            {t('completion_sound_label')}
-          </Text>
-          <View style={styles.chipRow}>
-            {soundOptions.map((opt) => {
-              const selected = settings.completionSound === opt.id;
-              return (
-                <Pressable
-                  key={opt.id}
-                  onPress={() => {
-                    void updateSettings({ completionSound: opt.id });
-                    playSoundInstant(opt.id);
-                  }}
-                  style={[
-                    styles.chip,
-                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: selected ? '#FFFFFF' : palette.text },
-                    ]}>
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Pressable
+            onPress={() => setPickerModal('completionSound')}
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="notifications-outline" size={19} color={palette.accent} />
+              <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                {t('completion_sound_label')}
+              </Text>
+            </View>
+            <View style={styles.selectorRight}>
+              <Text style={[styles.selectorValue, { color: palette.textSecondary }]} numberOfLines={1}>
+                {selectedCompletionSoundLabel}
+              </Text>
+              <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
+            </View>
+          </Pressable>
 
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('drone_label')}
           </Text>
-          <View style={styles.chipRow}>
+          <View style={[styles.segmentedTrack, { backgroundColor: palette.surfaceMuted }]}>
             {droneOptions.map((opt) => {
               const selected = settings.droneSound === opt.id;
               return (
@@ -391,13 +395,15 @@ export default function SettingsScreen() {
                     }
                   }}
                   style={[
-                    styles.chip,
-                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
+                    styles.segmentedItem,
+                    selected && { backgroundColor: palette.accent },
                   ]}>
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
                     style={[
-                      styles.chipText,
-                      { color: selected ? '#FFFFFF' : palette.text },
+                      styles.segmentedText,
+                      { color: selected ? '#FFFFFF' : palette.textSecondary },
                     ]}>
                     {opt.label}
                   </Text>
@@ -409,7 +415,7 @@ export default function SettingsScreen() {
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('haptic_intensity_label')}
           </Text>
-          <View style={styles.chipRow}>
+          <View style={[styles.segmentedTrack, { backgroundColor: palette.surfaceMuted }]}>
             {hapticOptions.map((opt) => {
               const selected = settings.hapticIntensity === opt.id;
               return (
@@ -420,13 +426,15 @@ export default function SettingsScreen() {
                     triggerTapHaptic(opt.id);
                   }}
                   style={[
-                    styles.chip,
-                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
+                    styles.segmentedItem,
+                    selected && { backgroundColor: palette.accent },
                   ]}>
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
                     style={[
-                      styles.chipText,
-                      { color: selected ? '#FFFFFF' : palette.text },
+                      styles.segmentedText,
+                      { color: selected ? '#FFFFFF' : palette.textSecondary },
                     ]}>
                     {opt.label}
                   </Text>
@@ -690,6 +698,116 @@ export default function SettingsScreen() {
           })();
         }}
       />
+
+      {/* Clean Picker Bottom Sheet (Language / Tap Sound / Completion Sound) */}
+      <Modal
+        visible={pickerModal !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPickerModal(null)}>
+        <View style={styles.sheetBackdrop}>
+          <Pressable
+            accessibilityLabel={t('close')}
+            style={styles.sheetDismissArea}
+            onPress={() => setPickerModal(null)}
+          />
+          <View
+            style={[
+              styles.sheetCard,
+              {
+                backgroundColor: palette.surfaceElevated,
+                borderColor: palette.border,
+                paddingBottom: Math.max(20, insets.bottom + 8),
+              },
+            ]}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: palette.text }]}>
+                {pickerModal === 'language'
+                  ? t('language_label')
+                  : pickerModal === 'tapSound'
+                    ? t('tap_sound_label')
+                    : t('completion_sound_label')}
+              </Text>
+              <Pressable hitSlop={8} onPress={() => setPickerModal(null)}>
+                <Ionicons name="close" size={22} color={palette.textSecondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.pickerList}>
+              {pickerModal === 'language'
+                ? langOptions.map((opt) => {
+                    const active = settings.language === opt.id;
+                    return (
+                      <Pressable
+                        key={opt.id}
+                        onPress={() => {
+                          void updateSettings({ language: opt.id });
+                          setPickerModal(null);
+                        }}
+                        style={({ pressed }) => [
+                          styles.pickerItem,
+                          {
+                            backgroundColor: active ? `${palette.accent}18` : palette.surfaceMuted,
+                            borderColor: active ? palette.accent : 'transparent',
+                            opacity: pressed ? 0.8 : 1,
+                          },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.pickerItemText,
+                            { color: active ? palette.accent : palette.text },
+                          ]}>
+                          {opt.label}
+                        </Text>
+                        {active ? (
+                          <Ionicons name="checkmark-circle" size={20} color={palette.accent} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })
+                : soundOptions.map((opt) => {
+                    const currentSound =
+                      pickerModal === 'tapSound' ? settings.tapSound : settings.completionSound;
+                    const active = currentSound === opt.id;
+                    return (
+                      <Pressable
+                        key={opt.id}
+                        onPress={() => {
+                          if (pickerModal === 'tapSound') {
+                            void updateSettings({ tapSound: opt.id });
+                          } else {
+                            void updateSettings({ completionSound: opt.id });
+                          }
+                          playSoundInstant(opt.id);
+                          setPickerModal(null);
+                        }}
+                        style={({ pressed }) => [
+                          styles.pickerItem,
+                          {
+                            backgroundColor: active ? `${palette.accent}18` : palette.surfaceMuted,
+                            borderColor: active ? palette.accent : 'transparent',
+                            opacity: pressed ? 0.8 : 1,
+                          },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.pickerItemText,
+                            { color: active ? palette.accent : palette.text },
+                          ]}>
+                          {opt.label}
+                        </Text>
+                        {active ? (
+                          <Ionicons name="checkmark-circle" size={20} color={palette.accent} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -723,17 +841,74 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 4,
   },
-  chipRow: {
+  segmentedTrack: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    padding: 4,
+    borderRadius: 15,
+    gap: 4,
   },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+  segmentedItem: {
+    flex: 1,
     minHeight: 38,
+    borderRadius: 12,
+    alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    paddingHorizontal: 6,
+  },
+  segmentedText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  beadStrip: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  beadPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 13,
+    minHeight: 38,
+    borderRadius: 19,
+  },
+  beadDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 1.5,
+  },
+  selectorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingTop: 12,
+    paddingBottom: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    minHeight: 44,
+  },
+  selectorLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexShrink: 0,
+  },
+  selectorLabel: {
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  selectorRight: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
+  selectorValue: {
+    fontSize: 13.5,
+    fontWeight: '500',
+    flexShrink: 1,
   },
   chipText: {
     fontSize: 13.5,
@@ -741,13 +916,14 @@ const styles = StyleSheet.create({
   },
   swatchRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
   },
   swatch: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 31,
+    height: 31,
+    borderRadius: 15.5,
     borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -843,5 +1019,52 @@ const styles = StyleSheet.create({
   switchHint: {
     fontSize: 12,
     lineHeight: 16,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheetDismissArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  sheetCard: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    maxHeight: '72%',
+    gap: 12,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  pickerList: {
+    gap: 8,
+    paddingBottom: 6,
+  },
+  pickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  pickerItemText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
 });

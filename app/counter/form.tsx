@@ -504,7 +504,7 @@ export default function CounterFormScreen() {
             <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
               {t('field_icon')}
             </Text>
-            <View style={styles.swatchRow}>
+            <View style={styles.iconGrid}>
               {COUNTER_ICONS.map((opt) => {
                 const selected = icon === opt.id;
                 return (
@@ -1038,12 +1038,15 @@ const styles = StyleSheet.create({
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    justifyContent: 'space-between',
+    rowGap: 8,
     alignItems: 'center',
   },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    width: '31.5%',
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 12,
   },
   chipText: {
@@ -1051,10 +1054,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   customBeadInput: {
-    minWidth: 74,
+    width: '31.5%',
+    minHeight: 40,
     borderWidth: 1,
     borderRadius: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 14,
     fontWeight: '600',
@@ -1062,20 +1066,27 @@ const styles = StyleSheet.create({
   },
   swatchRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
   },
   swatch: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 31,
+    height: 31,
+    borderRadius: 15.5,
     borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+  },
   iconChoice: {
-    width: 44,
-    height: 44,
+    width: '22.8%',
+    height: 46,
     borderRadius: 14,
     borderWidth: 1.5,
     alignItems: 'center',
