@@ -131,6 +131,7 @@ export default function CountingScreen() {
 
   const [displaySheetOpen, setDisplaySheetOpen] = useState(false);
   const [refPlaying, setRefPlaying] = useState(false);
+  const [notesExpanded, setNotesExpanded] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualValue, setManualValue] = useState('');
   const [stepModalOpen, setStepModalOpen] = useState(false);
@@ -474,18 +475,75 @@ export default function CountingScreen() {
           contentContainerStyle={styles.mantraScroll}
           showsVerticalScrollIndicator={false}>
           {counter.mantraText ? (
-            <Text
-              style={[
-                styles.mantraText,
-                {
-                  color: palette.text,
-                  fontFamily: getScriptFontFamily(counter.mantraText, 'serif'),
-                  fontSize: settings.mantraFontSize,
-                  lineHeight: Math.round(settings.mantraFontSize * 1.42),
-                },
-              ]}>
-              {counter.mantraText}
-            </Text>
+            counter.namavaliMode ? (
+              (() => {
+                const lines = counter.mantraText
+                  .split('\n')
+                  .map((l) => l.trim())
+                  .filter(Boolean);
+                if (lines.length > 1) {
+                  const activeLine = lines[progress.currentBead % lines.length];
+                  const nextLine = lines[(progress.currentBead + 1) % lines.length];
+                  return (
+                    <View style={styles.namavaliWrap}>
+                      <Text style={[styles.namavaliIdx, { color: counterColor }]}>
+                        #{(progress.currentBead % lines.length) + 1} / {lines.length}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.mantraText,
+                          {
+                            color: palette.text,
+                            fontFamily: getScriptFontFamily(activeLine, 'serif'),
+                            fontSize: settings.mantraFontSize,
+                            lineHeight: Math.round(settings.mantraFontSize * 1.42),
+                          },
+                        ]}>
+                        {activeLine}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.namavaliNext,
+                          {
+                            color: palette.textMuted,
+                            fontFamily: getScriptFontFamily(nextLine, 'sans'),
+                          },
+                        ]}
+                        numberOfLines={1}>
+                        {nextLine}
+                      </Text>
+                    </View>
+                  );
+                }
+                return (
+                  <Text
+                    style={[
+                      styles.mantraText,
+                      {
+                        color: palette.text,
+                        fontFamily: getScriptFontFamily(counter.mantraText, 'serif'),
+                        fontSize: settings.mantraFontSize,
+                        lineHeight: Math.round(settings.mantraFontSize * 1.42),
+                      },
+                    ]}>
+                    {counter.mantraText}
+                  </Text>
+                );
+              })()
+            ) : (
+              <Text
+                style={[
+                  styles.mantraText,
+                  {
+                    color: palette.text,
+                    fontFamily: getScriptFontFamily(counter.mantraText, 'serif'),
+                    fontSize: settings.mantraFontSize,
+                    lineHeight: Math.round(settings.mantraFontSize * 1.42),
+                  },
+                ]}>
+                {counter.mantraText}
+              </Text>
+            )
           ) : (
             <Text style={[styles.mantraFallback, { color: palette.text }]}>{counter.name}</Text>
           )}
@@ -502,25 +560,53 @@ export default function CountingScreen() {
             </Text>
           ) : null}
 
-          {counter.referenceAudioUri ? (
-            <Pressable
-              onPress={() => {
-                const playing = toggleReferenceAudio(counter.referenceAudioUri!);
-                setRefPlaying(playing);
-              }}
+          <View style={styles.mantraExtraPills}>
+            {counter.referenceAudioUri ? (
+              <Pressable
+                onPress={() => {
+                  const playing = toggleReferenceAudio(counter.referenceAudioUri!);
+                  setRefPlaying(playing);
+                }}
+                style={[
+                  styles.refAudioPill,
+                  { backgroundColor: `${counterColor}1A`, borderColor: `${counterColor}40` },
+                ]}>
+                <Ionicons
+                  name={refPlaying ? 'pause' : 'volume-medium'}
+                  size={15}
+                  color={counterColor}
+                />
+                <Text style={[styles.refAudioText, { color: counterColor }]}>
+                  {refPlaying ? t('ref_audio_stop') : t('ref_audio_play')}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {counter.notes ? (
+              <Pressable
+                onPress={() => setNotesExpanded((v) => !v)}
+                style={[
+                  styles.refAudioPill,
+                  { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                ]}>
+                <Ionicons name="document-text-outline" size={14} color={palette.textSecondary} />
+                <Text style={[styles.refAudioText, { color: palette.textSecondary }]}>
+                  {t('notes_label').split(' (')[0]}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {notesExpanded && counter.notes ? (
+            <View
               style={[
-                styles.refAudioPill,
-                { backgroundColor: `${counterColor}1A`, borderColor: `${counterColor}40` },
+                styles.notesBox,
+                { backgroundColor: palette.surface, borderColor: palette.border },
               ]}>
-              <Ionicons
-                name={refPlaying ? 'pause' : 'volume-medium'}
-                size={15}
-                color={counterColor}
-              />
-              <Text style={[styles.refAudioText, { color: counterColor }]}>
-                {refPlaying ? t('ref_audio_stop') : t('ref_audio_play')}
+              <Text style={[styles.notesText, { color: palette.textSecondary }]}>
+                {counter.notes}
               </Text>
-            </Pressable>
+            </View>
           ) : null}
         </ScrollView>
       </View>
@@ -1420,6 +1506,39 @@ const styles = StyleSheet.create({
   refAudioText: {
     fontSize: 12.5,
     fontWeight: '700',
+  },
+  mantraExtraPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  namavaliWrap: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  namavaliIdx: {
+    fontSize: 12,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  namavaliNext: {
+    fontSize: 13,
+    opacity: 0.75,
+  },
+  notesBox: {
+    marginTop: 6,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    width: '100%',
+    maxWidth: 340,
+  },
+  notesText: {
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
   },
   lowerZone: {
     paddingHorizontal: 16,

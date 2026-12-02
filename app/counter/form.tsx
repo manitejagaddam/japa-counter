@@ -69,6 +69,12 @@ export default function CounterFormScreen() {
   const [pauseOnCompletion, setPauseOnCompletion] = useState(
     existing?.pauseOnCompletion ?? false
   );
+  const [namavaliMode, setNamavaliMode] = useState(existing?.namavaliMode ?? false);
+  const [sankalpaTargetText, setSankalpaTargetText] = useState(
+    existing?.sankalpaTargetCount ? String(existing.sankalpaTargetCount) : ''
+  );
+  const [sankalpaEndDate, setSankalpaEndDate] = useState(existing?.sankalpaEndDate ?? '');
+  const [notes, setNotes] = useState(existing?.notes ?? '');
 
   const [reminderEnabled, setReminderEnabled] = useState(existing?.reminderEnabled ?? false);
   const [reminderTime, setReminderTime] = useState(existing?.reminderTime ?? '07:00');
@@ -86,6 +92,9 @@ export default function CounterFormScreen() {
   const parsedGoal = dailyGoalText.trim() ? Math.max(1, parseInt(dailyGoalText, 10) || 1) : null;
   const parsedStep = Math.max(1, parseInt(stepSizeText, 10) || 1);
   const parsedPacing = pacingText.trim() ? Math.max(1, parseInt(pacingText, 10) || 1) : null;
+  const parsedSankalpa = sankalpaTargetText.trim()
+    ? Math.max(1, parseInt(sankalpaTargetText, 10) || 1)
+    : null;
 
   const previewCounter: Counter = useMemo(
     () => ({
@@ -116,18 +125,14 @@ export default function CounterFormScreen() {
       notificationId: null,
       pacingIntervalSec: parsedPacing,
       referenceAudioUri,
-      sankalpaTargetCount: existing?.sankalpaTargetCount ?? null,
-      sankalpaEndDate: existing?.sankalpaEndDate ?? null,
-      notes: existing?.notes ?? '',
-      namavaliMode: existing?.namavaliMode ?? false,
+      sankalpaTargetCount: parsedSankalpa,
+      sankalpaEndDate: sankalpaEndDate.trim() || null,
+      notes,
+      namavaliMode,
     }),
     [
       existing?.id,
       existing?.pinned,
-      existing?.sankalpaTargetCount,
-      existing?.sankalpaEndDate,
-      existing?.notes,
-      existing?.namavaliMode,
       name,
       mantraText,
       transliteration,
@@ -143,6 +148,10 @@ export default function CounterFormScreen() {
       parsedStep,
       parsedPacing,
       referenceAudioUri,
+      parsedSankalpa,
+      sankalpaEndDate,
+      notes,
+      namavaliMode,
       stopAtTarget,
       pauseOnCompletion,
       reminderEnabled,
@@ -235,6 +244,10 @@ export default function CounterFormScreen() {
         reminderMessage,
         pacingIntervalSec: parsedPacing,
         referenceAudioUri,
+        sankalpaTargetCount: parsedSankalpa,
+        sankalpaEndDate: sankalpaEndDate.trim() || null,
+        notes,
+        namavaliMode,
       };
 
       if (isEditing && existing) {
@@ -619,6 +632,78 @@ export default function CounterFormScreen() {
                 ) : null}
               </View>
             </View>
+
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={[styles.switchLabel, { color: palette.text, paddingRight: 0 }]}>
+                  {t('namavali_mode_label')}
+                </Text>
+                <Text style={[styles.hintText, { color: palette.textMuted }]}>
+                  {t('namavali_hint')}
+                </Text>
+              </View>
+              <Switch
+                value={namavaliMode}
+                onValueChange={setNamavaliMode}
+                trackColor={{ true: color }}
+              />
+            </View>
+          </View>
+
+          {/* Sankalpa & Notes */}
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.cardTitle, { color: palette.text }]}>
+              {t('sankalpa_section')}
+            </Text>
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('sankalpa_target')}
+            </Text>
+            <TextInput
+              value={sankalpaTargetText}
+              onChangeText={setSankalpaTargetText}
+              keyboardType="number-pad"
+              placeholder={t('sankalpa_target_placeholder')}
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('sankalpa_end_date')}
+            </Text>
+            <TextInput
+              value={sankalpaEndDate}
+              onChangeText={setSankalpaEndDate}
+              placeholder="2026-12-31"
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('notes_label')}
+            </Text>
+            <TextInput
+              value={notes}
+              onChangeText={setNotes}
+              placeholder={t('notes_placeholder')}
+              placeholderTextColor={palette.textMuted}
+              multiline
+              style={[
+                styles.input,
+                styles.multiline,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
           </View>
 
           {/* Daily Reminder */}

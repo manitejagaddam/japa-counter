@@ -254,6 +254,64 @@ export default function StatsScreen() {
           </View>
         ) : null}
 
+        {/* Sankalpa Vow Progress */}
+        {(() => {
+          const sankalpaTargets =
+            selectedCounterId === 'all'
+              ? counters.filter((c) => c.sankalpaTargetCount && c.sankalpaTargetCount > 0)
+              : selectedCounter?.sankalpaTargetCount
+                ? [selectedCounter]
+                : [];
+          return sankalpaTargets.map((sc) => {
+            const target = sc.sankalpaTargetCount ?? 1;
+            const pct = Math.min(100, Math.round((sc.totalCount / target) * 100));
+            const remaining = Math.max(0, target - sc.totalCount);
+            let daysLeft: number | null = null;
+            if (sc.sankalpaEndDate && /^\d{4}-\d{2}-\d{2}$/.test(sc.sankalpaEndDate)) {
+              const endMs = parseLocalDate(sc.sankalpaEndDate).getTime();
+              const todayMs = parseLocalDate(todayDate).getTime();
+              daysLeft = Math.max(1, Math.ceil((endMs - todayMs) / 86400000) + 1);
+            }
+            const pace = daysLeft ? Math.ceil(remaining / daysLeft) : null;
+            return (
+              <View
+                key={`sankalpa-${sc.id}`}
+                style={[
+                  styles.card,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}>
+                <View style={styles.goalHeader}>
+                  <Text style={[styles.cardTitle, { color: palette.text }]}>
+                    {t('sankalpa_progress')} • {sc.name}
+                  </Text>
+                  <Text style={[styles.goalRatio, { color: sc.color || accentColor }]}>
+                    {sc.totalCount} / {target} ({pct}%)
+                  </Text>
+                </View>
+                <View style={[styles.goalTrack, { backgroundColor: palette.surfaceMuted }]}>
+                  <View
+                    style={[
+                      styles.goalFill,
+                      { width: `${pct}%`, backgroundColor: sc.color || accentColor },
+                    ]}
+                  />
+                </View>
+                <View style={styles.sankalpaMetaRow}>
+                  <Text style={[styles.sankalpaMeta, { color: palette.textMuted }]}>
+                    {t('sankalpa_remaining', { count: remaining })}
+                  </Text>
+                  {daysLeft !== null ? (
+                    <Text style={[styles.sankalpaMeta, { color: palette.textMuted }]}>
+                      {t('sankalpa_days_left', { days: daysLeft })}
+                      {pace !== null ? ` • ${t('sankalpa_pace_needed', { pace })}` : ''}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+            );
+          });
+        })()}
+
         {/* KPI Grid */}
         <View style={styles.kpiGrid}>
           {[
@@ -420,6 +478,16 @@ const styles = StyleSheet.create({
   goalFill: {
     height: '100%',
     borderRadius: 5,
+  },
+  sankalpaMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  sankalpaMeta: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   kpiGrid: {
     flexDirection: 'row',
