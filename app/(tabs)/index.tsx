@@ -1,0 +1,491 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { CounterCard } from '@/components/CounterCard';
+import { useThemePalette } from '@/hooks/useThemePalette';
+import { useTranslation } from '@/hooks/useTranslation';
+import { useJapaStore } from '@/store/useJapaStore';
+import { Counter } from '@/types/japa';
+import { calculateStreaks } from '@/utils/date';
+
+export default function HomeScreen() {
+  const palette = useThemePalette();
+  const { t } = useTranslation();
+  const router = useRouter();
+
+  const counters = useJapaStore((s) => s.counters);
+  const dailyLogs = useJapaStore((s) => s.dailyLogs);
+  const todayDate = useJapaStore((s) => s.todayDate);
+
+  const togglePinCounter = useJapaStore((s) => s.togglePinCounter);
+  const toggleArchiveCounter = useJapaStore((s) => s.toggleArchiveCounter);
+  const deleteCounter = useJapaStore((s) => s.deleteCounter);
+  const reorderCounters = useJapaStore((s) => s.reorderCounters);
+
+  const [filter, setFilter] = useState<'active' | 'archived'>('active');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [reorderMode, setReorderMode] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Counter | null>(null);
+  const [snackbar, setSnackbar] = useState<{ text: string; counterId?: string } | null>(null);
+  const snackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showSnackbar = (text: string, counterId?: string) => {
+    setSnackbar({ text, counterId });
+    if (snackTimerRef.current) clearTimeout(snackTimerRef.current);
+    snackTimerRef.current = setTimeout(() => setSnackbar(null), 3500);
+  };
+
+  const todayCountByCounter = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const log of dailyLogs) {
+      if (log.date === todayDate) {
+        map.set(log.counterId, log.count);
+      }
+    }
+    return map;
+  }, [dailyLogs, todayDate]);
+
+  const summary = useMemo(() => {
+    let todayChants = 0;
+    let todayMalas = 0;
+    const activeDateTotals = new Map<string, number>();
+
+    for (const log of dailyLogs) {
+      if (log.date === todayDate) {
+        todayChants += log.count;
+        todayMalas += log.malasCompleted;
+      }
+      if (log.count > 0) {
+        activeDateTotals.set(log.date, (activeDateTotals.get(log.date) ?? 0) + log.count);
+      }
+    }
+
+    const { currentStreak } = calculateStreaks(Array.from(activeDateTotals.keys()), todayDate);
+    return { todayChants, todayMalas, currentStreak };
+  }, [dailyLogs, todayDate]);
+
+  const filteredCounters = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return counters.filter((c) => {
+      if (filter === 'active' && c.archived) return false;
+      if (filter === 'archived' && !c.archived) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.mantraText.toLowerCase().includes(q) ||
+        c.transliteration.toLowerCase().includes(q)
+      );
+    });
+  }, [counters, filter, searchQuery]);
+
+  const moveItem = (index: number, direction: -1 | 1) => {
+    const nextIdx = index + direction;
+    if (nextIdx < 0 || nextIdx >= filteredCounters.length) return;
+    const ids = filteredCounters.map((c) => c.id);
+    const [moved] = ids.splice(index, 1);
+    ids.splice(nextIdx, 0, moved);
+    void reorderCounters(ids);
+  };
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={[styles.title, { color: palette.text }]}>{t('home_title')}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reorder"
+          onPress={() => setReorderMode((v) => !v)}
+          style={[
+            styles.reorderToggle,
+            {
+              backgroundColor: reorderMode ? palette.accent : palette.surfaceMuted,
+            },
+          ]}>
+          <Ionicons
+            name="swap-vertical"
+            size={18}
+            color={reorderMode ? '#FFFFFF' : palette.textSecondary}
+          />
+        </Pressable>
+      </View>
+
+      {/* Summary Strip */}
+      <View
+        style={[
+          styles.summaryCard,
+          { backgroundColor: palette.surface, borderColor: palette.border },
+        ]}>
+        <View style={styles.summaryCol}>
+          <Text style={[styles.summaryValue, { color: palette.accent }]}>
+            {summary.todayChants}
+          </Text>
+          <Text style={[styles.summaryLabel, { color: palette.textMuted }]}>
+            {t('today_chants')}
+          </Text>
+        </View>
+        <View style={[styles.summaryDivider, { backgroundColor: palette.border }]} />
+        <View style={styles.summaryCol}>
+          <Text style={[styles.summaryValue, { color: palette.text }]}>
+            {summary.todayMalas}
+          </Text>
+          <Text style={[styles.summaryLabel, { color: palette.textMuted }]}>
+            {t('today_malas')}
+          </Text>
+        </View>
+        <View style={[styles.summaryDivider, { backgroundColor: palette.border }]} />
+        <View style={styles.summaryCol}>
+          <Text style={[styles.summaryValue, { color: palette.text }]}>
+            {summary.currentStreak}
+          </Text>
+          <Text style={[styles.summaryLabel, { color: palette.textMuted }]}>
+            {t('current_streak')}
+          </Text>
+        </View>
+      </View>
+
+      {/* Search & Filter Row */}
+      <View style={styles.controlsWrap}>
+        <View
+          style={[
+            styles.searchBox,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}>
+          <Ionicons name="search" size={18} color={palette.textMuted} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder={t('search')}
+            placeholderTextColor={palette.textMuted}
+            style={[styles.searchInput, { color: palette.text }]}
+          />
+          {searchQuery ? (
+            <Pressable onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+
+        <View style={styles.filterRow}>
+          {(['active', 'archived'] as const).map((tab) => {
+            const selected = filter === tab;
+            return (
+              <Pressable
+                key={tab}
+                onPress={() => setFilter(tab)}
+                style={[
+                  styles.filterPill,
+                  {
+                    backgroundColor: selected ? palette.accent : palette.surfaceMuted,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.filterText,
+                    { color: selected ? '#FFFFFF' : palette.textSecondary },
+                  ]}>
+                  {t(tab)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Counters List / Empty State */}
+      <FlatList
+        data={filteredCounters}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <View
+              style={[
+                styles.emptyCircle,
+                { backgroundColor: `${palette.accent}18` },
+              ]}>
+              <Text style={styles.emptySymbol}>🪷</Text>
+            </View>
+            <Text style={[styles.emptyTitle, { color: palette.text }]}>
+              {searchQuery
+                ? t('no_search_results')
+                : filter === 'archived'
+                  ? t('no_archived_title')
+                  : t('empty_title')}
+            </Text>
+            <Text style={[styles.emptySub, { color: palette.textSecondary }]}>
+              {searchQuery
+                ? ''
+                : filter === 'archived'
+                  ? t('no_archived_subtitle')
+                  : t('empty_subtitle')}
+            </Text>
+            {filter === 'active' && !searchQuery ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('create_first_counter')}
+                onPress={() => router.push('/counter/form')}
+                style={[styles.emptyBtn, { backgroundColor: palette.accent }]}>
+                <Ionicons name="add" size={20} color="#FFFFFF" />
+                <Text style={styles.emptyBtnText}>{t('create_first_counter')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        }
+        renderItem={({ item, index }) => (
+          <CounterCard
+            counter={item}
+            todayCount={todayCountByCounter.get(item.id) ?? 0}
+            reorderMode={reorderMode}
+            isFirst={index === 0}
+            isLast={index === filteredCounters.length - 1}
+            onPress={() => router.push(`/counter/${item.id}`)}
+            onEdit={() => router.push(`/counter/form?id=${item.id}`)}
+            onTogglePin={() => void togglePinCounter(item.id)}
+            onArchive={() => {
+              const wasArchived = item.archived;
+              void toggleArchiveCounter(item.id);
+              showSnackbar(
+                wasArchived ? t('counter_restored') : t('counter_archived'),
+                item.id
+              );
+            }}
+            onDelete={() => setPendingDelete(item)}
+            onMoveUp={() => moveItem(index, -1)}
+            onMoveDown={() => moveItem(index, 1)}
+          />
+        )}
+      />
+
+      {/* Snackbar with Undo */}
+      {snackbar ? (
+        <View
+          style={[
+            styles.snackbar,
+            { backgroundColor: palette.text, shadowColor: palette.cardShadow },
+          ]}>
+          <Text style={[styles.snackText, { color: palette.background }]}>{snackbar.text}</Text>
+          {snackbar.counterId ? (
+            <Pressable
+              onPress={() => {
+                if (snackbar.counterId) {
+                  void toggleArchiveCounter(snackbar.counterId);
+                }
+                setSnackbar(null);
+              }}>
+              <Text style={[styles.snackUndo, { color: palette.accent }]}>{t('undo')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Floating Add Button */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('create_counter')}
+        onPress={() => router.push('/counter/form')}
+        style={[
+          styles.fab,
+          { backgroundColor: palette.accent, shadowColor: palette.cardShadow },
+        ]}>
+        <Ionicons name="add" size={30} color="#FFFFFF" />
+      </Pressable>
+
+      <ConfirmModal
+        visible={pendingDelete !== null}
+        title={t('delete_counter_title')}
+        body={t('delete_counter_body', { name: pendingDelete?.name ?? '' })}
+        confirmLabel={t('delete')}
+        cancelLabel={t('cancel')}
+        destructive
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) {
+            void deleteCounter(pendingDelete.id);
+            showSnackbar(t('counter_deleted'));
+          }
+          setPendingDelete(null);
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 12,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+  },
+  reorderToggle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingVertical: 14,
+  },
+  summaryCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  summaryValue: {
+    fontSize: 22,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  summaryLabel: {
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 28,
+  },
+  controlsWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 10,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    minHeight: 44,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    paddingVertical: 8,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  filterPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  filterText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 100,
+    flexGrow: 1,
+  },
+  emptyBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 56,
+    gap: 10,
+  },
+  emptyCircle: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  emptySymbol: {
+    fontSize: 38,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptySub: {
+    fontSize: 14.5,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  emptyBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 16,
+  },
+  emptyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  snackbar: {
+    position: 'absolute',
+    left: 16,
+    right: 88,
+    bottom: 24,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    elevation: 5,
+  },
+  snackText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  snackUndo: {
+    fontSize: 14,
+    fontWeight: '700',
+    marginLeft: 12,
+  },
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+  },
+});

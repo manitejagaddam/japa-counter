@@ -1,0 +1,871 @@
+import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { CounterCard } from '@/components/CounterCard';
+import { MANTRA_LIBRARY, MantraPreset } from '@/constants/mantras';
+import { ACCENT_COLORS, BEAD_PRESETS, COUNTER_ICONS } from '@/constants/themes';
+import { useThemePalette } from '@/hooks/useThemePalette';
+import { useTranslation } from '@/hooks/useTranslation';
+import { useJapaStore } from '@/store/useJapaStore';
+import { Counter } from '@/types/japa';
+import { formatReminderTime } from '@/utils/date';
+
+export default function CounterFormScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const router = useRouter();
+  const palette = useThemePalette();
+  const { t } = useTranslation();
+
+  const existing = useJapaStore((s) => (id ? s.counters.find((c) => c.id === id) : undefined));
+  const createCounter = useJapaStore((s) => s.createCounter);
+  const updateCounter = useJapaStore((s) => s.updateCounter);
+
+  const isEditing = Boolean(existing);
+
+  const [name, setName] = useState(existing?.name ?? '');
+  const [mantraText, setMantraText] = useState(existing?.mantraText ?? '');
+  const [transliteration, setTransliteration] = useState(existing?.transliteration ?? '');
+  const [meaning, setMeaning] = useState(existing?.meaning ?? '');
+  const [beadsPerMalaText, setBeadsPerMalaText] = useState(
+    String(existing?.beadsPerMala ?? 108)
+  );
+  const [totalCountText, setTotalCountText] = useState(String(existing?.totalCount ?? 0));
+  const [dailyGoalText, setDailyGoalText] = useState(
+    existing?.dailyGoalMalas ? String(existing.dailyGoalMalas) : ''
+  );
+  const [color, setColor] = useState(existing?.color ?? palette.accent);
+  const [icon, setIcon] = useState(existing?.icon ?? 'om');
+  const [hapticsEnabled, setHapticsEnabled] = useState(existing?.hapticsEnabled ?? true);
+  const [soundEnabled, setSoundEnabled] = useState(existing?.soundEnabled ?? true);
+  const [bellOnCompletion, setBellOnCompletion] = useState(existing?.bellOnCompletion ?? true);
+  const [stepSizeText, setStepSizeText] = useState(String(existing?.stepSize ?? 1));
+  const [stopAtTarget, setStopAtTarget] = useState(existing?.stopAtTarget ?? false);
+  const [pauseOnCompletion, setPauseOnCompletion] = useState(
+    existing?.pauseOnCompletion ?? false
+  );
+
+  const [reminderEnabled, setReminderEnabled] = useState(existing?.reminderEnabled ?? false);
+  const [reminderTime, setReminderTime] = useState(existing?.reminderTime ?? '07:00');
+  const [reminderMessage, setReminderMessage] = useState(existing?.reminderMessage ?? '');
+  const [showTimePicker, setShowTimePicker] = useState(false);
+
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const parsedBeads = Math.max(1, parseInt(beadsPerMalaText, 10) || 108);
+  const parsedTotal = Math.max(0, parseInt(totalCountText, 10) || 0);
+  const parsedGoal = dailyGoalText.trim() ? Math.max(1, parseInt(dailyGoalText, 10) || 1) : null;
+  const parsedStep = Math.max(1, parseInt(stepSizeText, 10) || 1);
+
+  const previewCounter: Counter = useMemo(
+    () => ({
+      id: existing?.id ?? 'preview',
+      name: name || t('field_name_placeholder'),
+      mantraText,
+      transliteration,
+      meaning,
+      beadsPerMala: parsedBeads,
+      totalCount: parsedTotal,
+      dailyGoalMalas: parsedGoal,
+      color,
+      icon,
+      pinned: existing?.pinned ?? false,
+      archived: false,
+      sortOrder: 0,
+      createdAt: '',
+      updatedAt: '',
+      hapticsEnabled,
+      soundEnabled,
+      bellOnCompletion,
+      stepSize: parsedStep,
+      stopAtTarget,
+      pauseOnCompletion,
+      reminderEnabled,
+      reminderTime,
+      reminderMessage,
+      notificationId: null,
+    }),
+    [
+      existing?.id,
+      existing?.pinned,
+      name,
+      mantraText,
+      transliteration,
+      meaning,
+      parsedBeads,
+      parsedTotal,
+      parsedGoal,
+      color,
+      icon,
+      hapticsEnabled,
+      soundEnabled,
+      bellOnCompletion,
+      parsedStep,
+      stopAtTarget,
+      pauseOnCompletion,
+      reminderEnabled,
+      reminderTime,
+      reminderMessage,
+      t,
+    ]
+  );
+
+  const applyPreset = (preset: MantraPreset) => {
+    setName(preset.name);
+    setMantraText(preset.mantraText);
+    setTransliteration(preset.transliteration);
+    setMeaning(preset.meaning);
+    setColor(preset.color);
+    setIcon(preset.icon);
+    setBeadsPerMalaText(String(preset.defaultBeads));
+    setLibraryOpen(false);
+  };
+
+  const reminderDateObj = useMemo(() => {
+    const [h, m] = reminderTime.split(':').map(Number);
+    const d = new Date();
+    d.setHours(Number.isFinite(h) ? h : 7, Number.isFinite(m) ? m : 0, 0, 0);
+    return d;
+  }, [reminderTime]);
+
+  const handleSave = async () => {
+    if (!name.trim()) {
+      setErrorMsg(t('validation_name_required'));
+      return;
+    }
+    const beadsRaw = parseInt(beadsPerMalaText, 10);
+    if (Number.isNaN(beadsRaw) || beadsRaw < 1) {
+      setErrorMsg(t('validation_beads_invalid'));
+      return;
+    }
+
+    setErrorMsg(null);
+    setSaving(true);
+    try {
+      const payload = {
+        name,
+        mantraText,
+        transliteration,
+        meaning,
+        beadsPerMala: beadsRaw,
+        totalCount: parsedTotal,
+        dailyGoalMalas: parsedGoal,
+        color,
+        icon,
+        hapticsEnabled,
+        soundEnabled,
+        bellOnCompletion,
+        stepSize: parsedStep,
+        stopAtTarget,
+        pauseOnCompletion,
+        reminderEnabled,
+        reminderTime,
+        reminderMessage,
+      };
+
+      if (isEditing && existing) {
+        await updateCounter(existing.id, payload);
+      } else {
+        await createCounter(payload);
+      }
+      router.back();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+      <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
+        <Pressable onPress={() => router.back()} style={styles.topBtn}>
+          <Text style={[styles.topBtnText, { color: palette.textSecondary }]}>{t('cancel')}</Text>
+        </Pressable>
+        <Text style={[styles.topTitle, { color: palette.text }]}>
+          {isEditing ? t('edit_counter') : t('create_counter')}
+        </Text>
+        <Pressable
+          disabled={saving}
+          onPress={() => void handleSave()}
+          style={[styles.saveBtn, { backgroundColor: color }]}>
+          <Text style={styles.saveBtnText}>{t('save')}</Text>
+        </Pressable>
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          {/* Live Card Preview */}
+          <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
+            {t('live_preview')}
+          </Text>
+          <CounterCard counter={previewCounter} todayCount={0} previewMode />
+
+          {/* Mantra Library Trigger */}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setLibraryOpen(true)}
+            style={[
+              styles.libraryBanner,
+              { backgroundColor: `${color}16`, borderColor: `${color}45` },
+            ]}>
+            <View style={styles.libraryBannerText}>
+              <Text style={[styles.libraryTitle, { color }]}>
+                {t('choose_from_library')}
+              </Text>
+              <Text style={[styles.librarySub, { color: palette.textSecondary }]}>
+                {t('library_subtitle')}
+              </Text>
+            </View>
+            <Ionicons name="book-outline" size={22} color={color} />
+          </Pressable>
+
+          {errorMsg ? (
+            <View style={[styles.errorBox, { backgroundColor: `${palette.danger}1F` }]}>
+              <Text style={[styles.errorText, { color: palette.danger }]}>{errorMsg}</Text>
+            </View>
+          ) : null}
+
+          {/* Core Fields */}
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_name')}
+            </Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder={t('field_name_placeholder')}
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_mantra_text')}
+            </Text>
+            <TextInput
+              value={mantraText}
+              onChangeText={setMantraText}
+              placeholder={t('field_mantra_placeholder')}
+              placeholderTextColor={palette.textMuted}
+              multiline
+              style={[
+                styles.input,
+                styles.multiline,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_transliteration')}
+            </Text>
+            <TextInput
+              value={transliteration}
+              onChangeText={setTransliteration}
+              placeholder={t('field_transliteration_placeholder')}
+              placeholderTextColor={palette.textMuted}
+              multiline
+              style={[
+                styles.input,
+                styles.multiline,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_meaning')}
+            </Text>
+            <TextInput
+              value={meaning}
+              onChangeText={setMeaning}
+              placeholder={t('field_meaning_placeholder')}
+              placeholderTextColor={palette.textMuted}
+              multiline
+              style={[
+                styles.input,
+                styles.multiline,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+          </View>
+
+          {/* Beads per Mala & Starting Count */}
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_beads_per_mala')}
+            </Text>
+            <View style={styles.chipRow}>
+              {BEAD_PRESETS.map((preset) => {
+                const selected = parsedBeads === preset;
+                return (
+                  <Pressable
+                    key={preset}
+                    onPress={() => setBeadsPerMalaText(String(preset))}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: selected ? color : palette.surfaceMuted,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: selected ? '#FFFFFF' : palette.text },
+                      ]}>
+                      {preset}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              <TextInput
+                value={beadsPerMalaText}
+                onChangeText={setBeadsPerMalaText}
+                keyboardType="number-pad"
+                placeholder={t('custom_beads_placeholder')}
+                placeholderTextColor={palette.textMuted}
+                style={[
+                  styles.customBeadInput,
+                  { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                ]}
+              />
+            </View>
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_starting_count')}
+            </Text>
+            <TextInput
+              value={totalCountText}
+              onChangeText={setTotalCountText}
+              keyboardType="number-pad"
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+            <Text style={[styles.hintText, { color: palette.textMuted }]}>
+              {t('field_starting_count_hint')}
+            </Text>
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_daily_goal')}
+            </Text>
+            <TextInput
+              value={dailyGoalText}
+              onChangeText={setDailyGoalText}
+              keyboardType="number-pad"
+              placeholder={t('field_daily_goal_placeholder')}
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+          </View>
+
+          {/* Color & Icon */}
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_color')}
+            </Text>
+            <View style={styles.swatchRow}>
+              {ACCENT_COLORS.map((hex) => (
+                <Pressable
+                  key={hex}
+                  onPress={() => setColor(hex)}
+                  style={[
+                    styles.swatch,
+                    {
+                      backgroundColor: hex,
+                      borderColor: color === hex ? palette.text : 'transparent',
+                    },
+                  ]}>
+                  {color === hex ? <Ionicons name="checkmark" size={18} color="#FFFFFF" /> : null}
+                </Pressable>
+              ))}
+            </View>
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              {t('field_icon')}
+            </Text>
+            <View style={styles.swatchRow}>
+              {COUNTER_ICONS.map((opt) => {
+                const selected = icon === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => setIcon(opt.id)}
+                    style={[
+                      styles.iconChoice,
+                      {
+                        backgroundColor: selected ? `${color}22` : palette.surfaceMuted,
+                        borderColor: selected ? color : 'transparent',
+                      },
+                    ]}>
+                    <Text style={styles.iconSymbol}>{opt.symbol}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Per-Counter Settings */}
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.cardTitle, { color: palette.text }]}>
+              {t('section_counter_settings')}
+            </Text>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('setting_haptics')}
+              </Text>
+              <Switch
+                value={hapticsEnabled}
+                onValueChange={setHapticsEnabled}
+                trackColor={{ true: color }}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('setting_sound')}
+              </Text>
+              <Switch
+                value={soundEnabled}
+                onValueChange={setSoundEnabled}
+                trackColor={{ true: color }}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('setting_bell_completion')}
+              </Text>
+              <Switch
+                value={bellOnCompletion}
+                onValueChange={setBellOnCompletion}
+                trackColor={{ true: color }}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('setting_stop_at_target')}
+              </Text>
+              <Switch
+                value={stopAtTarget}
+                onValueChange={setStopAtTarget}
+                trackColor={{ true: color }}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('setting_pause_completion')}
+              </Text>
+              <Switch
+                value={pauseOnCompletion}
+                onValueChange={setPauseOnCompletion}
+                trackColor={{ true: color }}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('setting_step_size')}
+              </Text>
+              <TextInput
+                value={stepSizeText}
+                onChangeText={setStepSizeText}
+                keyboardType="number-pad"
+                style={[
+                  styles.smallNumInput,
+                  { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                ]}
+              />
+            </View>
+          </View>
+
+          {/* Daily Reminder */}
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.cardTitle, { color: palette.text }]}>
+              {t('section_reminder')}
+            </Text>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('reminder_enable')}
+              </Text>
+              <Switch
+                value={reminderEnabled}
+                onValueChange={setReminderEnabled}
+                trackColor={{ true: color }}
+              />
+            </View>
+
+            {reminderEnabled ? (
+              <>
+                <View style={styles.switchRow}>
+                  <Text style={[styles.switchLabel, { color: palette.text }]}>
+                    {t('reminder_time')}
+                  </Text>
+                  <Pressable
+                    onPress={() => setShowTimePicker(true)}
+                    style={[styles.timeChip, { backgroundColor: `${color}1F` }]}>
+                    <Ionicons name="time-outline" size={16} color={color} />
+                    <Text style={[styles.timeChipText, { color }]}>
+                      {formatReminderTime(reminderTime)}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {showTimePicker ? (
+                  <DateTimePicker
+                    value={reminderDateObj}
+                    mode="time"
+                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    onChange={(_event, selectedDate) => {
+                      if (Platform.OS !== 'ios') {
+                        setShowTimePicker(false);
+                      }
+                      if (selectedDate) {
+                        const hh = String(selectedDate.getHours()).padStart(2, '0');
+                        const mm = String(selectedDate.getMinutes()).padStart(2, '0');
+                        setReminderTime(`${hh}:${mm}`);
+                      }
+                    }}
+                  />
+                ) : null}
+
+                <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                  {t('reminder_message')}
+                </Text>
+                <TextInput
+                  value={reminderMessage}
+                  onChangeText={setReminderMessage}
+                  placeholder={t('reminder_message_placeholder')}
+                  placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.input,
+                    { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                  ]}
+                />
+              </>
+            ) : null}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Mantra Library Modal */}
+      <Modal
+        visible={libraryOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setLibraryOpen(false)}>
+        <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+          <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
+            <Text style={[styles.topTitle, { color: palette.text }]}>
+              {t('choose_from_library')}
+            </Text>
+            <Pressable onPress={() => setLibraryOpen(false)} style={styles.topBtn}>
+              <Ionicons name="close" size={24} color={palette.text} />
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.libraryList}>
+            {MANTRA_LIBRARY.map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => applyPreset(item)}
+                style={[
+                  styles.libraryItem,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}>
+                <View style={styles.libraryItemTop}>
+                  <Text style={[styles.libraryItemName, { color: item.color }]}>
+                    {item.name}
+                  </Text>
+                  <Ionicons name="add-circle-outline" size={22} color={item.color} />
+                </View>
+                <Text style={[styles.libraryItemMantra, { color: palette.text }]}>
+                  {item.mantraText}
+                </Text>
+                <Text style={[styles.libraryItemTranslit, { color: palette.textSecondary }]}>
+                  {item.transliteration}
+                </Text>
+                <Text style={[styles.libraryItemMeaning, { color: palette.textMuted }]}>
+                  {item.meaning}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  topBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  topBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  topTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  saveBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  saveBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  scrollContent: {
+    padding: 16,
+    gap: 14,
+    paddingBottom: 42,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  libraryBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 15,
+    borderRadius: 18,
+    borderWidth: 1,
+    gap: 12,
+  },
+  libraryBannerText: {
+    flex: 1,
+    gap: 2,
+  },
+  libraryTitle: {
+    fontSize: 15.5,
+    fontWeight: '700',
+  },
+  librarySub: {
+    fontSize: 12.5,
+  },
+  errorBox: {
+    padding: 12,
+    borderRadius: 14,
+  },
+  errorText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  sectionCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 15,
+  },
+  multiline: {
+    minHeight: 74,
+    textAlignVertical: 'top',
+  },
+  hintText: {
+    fontSize: 12,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    alignItems: 'center',
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  chipText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  customBeadInput: {
+    minWidth: 74,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  swatch: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconChoice: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconSymbol: {
+    fontSize: 22,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  switchLabel: {
+    fontSize: 15,
+    flex: 1,
+    paddingRight: 12,
+  },
+  smallNumInput: {
+    width: 68,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 15,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  timeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  timeChipText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  libraryList: {
+    padding: 16,
+    gap: 12,
+  },
+  libraryItem: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 16,
+    gap: 6,
+  },
+  libraryItemTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  libraryItemName: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  libraryItemMantra: {
+    fontFamily: Platform.select({
+      ios: 'NotoSerifDevanagari_600SemiBold',
+      android: 'NotoSerifDevanagari_600SemiBold',
+      default: undefined,
+    }),
+    fontSize: 18,
+    lineHeight: 26,
+  },
+  libraryItemTranslit: {
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  libraryItemMeaning: {
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+});
