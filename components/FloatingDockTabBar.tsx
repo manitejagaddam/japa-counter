@@ -6,6 +6,7 @@ import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-nat
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemePalette } from '@/hooks/useThemePalette';
+import { useJapaStore } from '@/store/useJapaStore';
 
 type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -26,6 +27,7 @@ export function FloatingDockTabBar({
 }: TabBarProps) {
   const palette = useThemePalette();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useJapaStore((s) => s.settings.reduceMotion);
   const [trackWidth, setTrackWidth] = useState(0);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
@@ -45,15 +47,20 @@ export function FloatingDockTabBar({
 
   useEffect(() => {
     if (tabWidth > 0) {
-      indicatorX.set(
-        withSpring(state.index * tabWidth, {
-          damping: 20,
-          stiffness: 240,
-          mass: 0.75,
-        })
-      );
+      const targetX = state.index * tabWidth;
+      if (reduceMotion) {
+        indicatorX.set(targetX);
+      } else {
+        indicatorX.set(
+          withSpring(targetX, {
+            damping: 20,
+            stiffness: 240,
+            mass: 0.75,
+          })
+        );
+      }
     }
-  }, [indicatorX, state.index, tabWidth]);
+  }, [indicatorX, reduceMotion, state.index, tabWidth]);
 
   const indicatorStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: indicatorX.value }],

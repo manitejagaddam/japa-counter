@@ -1,4 +1,22 @@
-export type ThemeMode = 'light' | 'dark' | 'amoled' | 'saffron';
+export type ThemeMode = 'light' | 'dark' | 'amoled' | 'saffron' | 'high_contrast';
+export type CounterBackgroundStyle = 'none' | 'lotus' | 'mandala' | 'aura';
+
+export interface MantraPreset {
+  id: string;
+  category: 'mantra' | 'shloka' | 'namavali';
+  deity?: string;
+  names: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
+  scripts: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
+  transliteration: string;
+  meanings: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
+  benefits?: string;
+  bestTime?: string;
+  recommendedReps?: string;
+  color: string;
+  icon: string;
+  defaultBeads: number;
+  isCustom?: boolean;
+}
 export type LanguageCode =
   | 'en'
   | 'hi'
@@ -65,6 +83,7 @@ export interface Counter {
   sittingTargetMalas: number | null;
   completionMessage: string | null;
   autoCountEnabled: boolean;
+  backgroundTint: CounterBackgroundStyle;
 }
 
 export interface CounterInput {
@@ -99,6 +118,7 @@ export interface CounterInput {
   sittingTargetMalas?: number | null;
   completionMessage?: string | null;
   autoCountEnabled?: boolean;
+  backgroundTint?: CounterBackgroundStyle;
 }
 
 export interface DailyLog {
@@ -138,6 +158,13 @@ export interface AppSettings {
   swipeToCount: boolean;
   holdToRepeat: boolean;
   nightDimLevel: number;
+  reduceMotion: boolean;
+  colorBlindSafe: boolean;
+  homeViewMode: 'list' | 'grid';
+  homeSortBy: 'custom' | 'name' | 'last_used' | 'most_chanted';
+  lastUsedCounterId: string | null;
+  favoritePresetIds: string[];
+  customPresets: MantraPreset[];
 }
 
 export interface BackupPayload {

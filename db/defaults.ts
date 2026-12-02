@@ -32,6 +32,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   swipeToCount: false,
   holdToRepeat: false,
   nightDimLevel: 0,
+  reduceMotion: false,
+  colorBlindSafe: false,
+  homeViewMode: 'list',
+  homeSortBy: 'custom',
+  lastUsedCounterId: null,
+  favoritePresetIds: [],
+  customPresets: [],
 };
 
 export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings {
@@ -43,6 +50,8 @@ export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings
       Array.isArray(raw.milestones) && raw.milestones.length > 0
         ? raw.milestones
         : [...DEFAULT_MILESTONES],
+    favoritePresetIds: Array.isArray(raw.favoritePresetIds) ? raw.favoritePresetIds : [],
+    customPresets: Array.isArray(raw.customPresets) ? raw.customPresets : [],
   };
 }
 
@@ -95,6 +104,7 @@ export function sanitizeCounter(c: Partial<Counter> & Pick<Counter, 'id' | 'name
         : null,
     completionMessage: c.completionMessage ?? null,
     autoCountEnabled: Boolean(c.autoCountEnabled),
+    backgroundTint: c.backgroundTint ?? 'none',
   };
 }
 
@@ -139,6 +149,7 @@ export function createSeedCounters(): Counter[] {
       sittingTargetMalas: null,
       completionMessage: null,
       autoCountEnabled: false,
+      backgroundTint: 'none',
     },
     {
       id: 'seed-gayatri-mantra',
@@ -180,6 +191,7 @@ export function createSeedCounters(): Counter[] {
       sittingTargetMalas: null,
       completionMessage: null,
       autoCountEnabled: false,
+      backgroundTint: 'none',
     },
     {
       id: 'seed-hare-krishna',
@@ -220,6 +232,7 @@ export function createSeedCounters(): Counter[] {
       sittingTargetMalas: null,
       completionMessage: null,
       autoCountEnabled: false,
+      backgroundTint: 'none',
     },
   ];
 }

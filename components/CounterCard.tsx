@@ -19,9 +19,11 @@ interface CounterCardProps {
   counter: Counter;
   todayCount: number;
   previewMode?: boolean;
+  compactGrid?: boolean;
   isDragging?: boolean;
   dragOffsetY?: number;
   onPress?: () => void;
+  onQuickTap?: () => void;
   onEdit?: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
@@ -39,9 +41,11 @@ export const CounterCard = React.memo(function CounterCard({
   counter,
   todayCount,
   previewMode = false,
+  compactGrid = false,
   isDragging = false,
   dragOffsetY = 0,
   onPress,
+  onQuickTap,
   onEdit,
   onArchive,
   onDelete,
@@ -262,8 +266,78 @@ export const CounterCard = React.memo(function CounterCard({
           ) : null}
         </View>
       ) : null}
+      {!previewMode && onQuickTap ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Quick count +1 for ${counter.name}`}
+          hitSlop={6}
+          onPress={onQuickTap}
+          style={({ pressed }) => [
+            styles.quickTapBtn,
+            {
+              backgroundColor: `${color}1C`,
+              borderColor: `${color}45`,
+              opacity: pressed ? 0.72 : 1,
+            },
+          ]}>
+          <Text style={[styles.quickTapText, { color }]}>+1</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
+
+  if (compactGrid) {
+    return (
+      <View
+        style={[
+          styles.gridCard,
+          {
+            backgroundColor: palette.surface,
+            borderColor: progress.currentBead > 0 ? `${color}38` : palette.border,
+            shadowColor: palette.cardShadow,
+          },
+        ]}>
+        <Pressable onPress={onPress} style={styles.gridTopPress}>
+          <View style={styles.gridHeadRow}>
+            <CounterIcon icon={counter.icon} color={color} size={34} />
+            <ProgressRing
+              size={48}
+              strokeWidth={4}
+              progress={progress.progressFraction}
+              color={color}
+              trackColor={palette.ringTrack}>
+              <Text style={[styles.ringNum, { color: palette.text, fontSize: 12 }]}>
+                {progress.currentBead}
+              </Text>
+            </ProgressRing>
+          </View>
+          <Text style={[styles.name, { color: palette.text, fontSize: 15 }]} numberOfLines={1}>
+            {counter.name || t('field_name_placeholder')}
+          </Text>
+          <Text style={[styles.metaText, { color: palette.textMuted }]} numberOfLines={1}>
+            {progress.malasCompleted}M · {t('today_label')}: {todayCount}
+          </Text>
+        </Pressable>
+        <View style={styles.gridBottomActions}>
+          {onQuickTap ? (
+            <Pressable
+              onPress={onQuickTap}
+              style={[
+                styles.gridQuickBtn,
+                { backgroundColor: `${color}1C`, borderColor: `${color}45` },
+              ]}>
+              <Text style={[styles.quickTapText, { color }]}>+1</Text>
+            </Pressable>
+          ) : null}
+          {onOpenMenu ? (
+            <Pressable onPress={onOpenMenu} style={styles.pinBtn}>
+              <Ionicons name="ellipsis-horizontal" size={16} color={palette.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   if (previewMode) {
     return cardInner;
@@ -466,5 +540,51 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+  },
+  quickTapBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 2,
+  },
+  quickTapText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  gridCard: {
+    flex: 1,
+    margin: 5,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 13,
+    gap: 8,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 1,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  gridTopPress: {
+    gap: 6,
+  },
+  gridHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  gridBottomActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  gridQuickBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
   },
 });

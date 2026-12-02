@@ -10,7 +10,7 @@ import {
   saveSettings,
   updateCounterOrders,
 } from '@/db/database';
-import { AppSettings, BackupPayload, Counter, CounterInput, DailyLog } from '@/types/japa';
+import { AppSettings, BackupPayload, Counter, CounterInput, DailyLog, MantraPreset } from '@/types/japa';
 import { runDailyAutoBackup } from '@/utils/backup';
 import {
   applyResetCurrentMala,
@@ -118,6 +118,9 @@ export interface JapaStoreState {
   reorderCounters: (orderedActiveIds: string[]) => Promise<void>;
 
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  toggleFavoritePreset: (presetId: string) => Promise<void>;
+  addCustomPreset: (preset: Omit<MantraPreset, 'id' | 'isCustom'>) => Promise<MantraPreset>;
+  deleteCustomPreset: (presetId: string) => Promise<void>;
   importBackup: (payload: BackupPayload) => Promise<number>;
   resetAllData: () => Promise<void>;
 }
@@ -270,11 +273,16 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
 
       const shouldPause =
         result.malaCompletedNow && (counter.pauseOnCompletion || counter.stopAtTarget);
+      const lastUsedChanged = state.settings.lastUsedCounterId !== counterId;
+      const nextSettings = lastUsedChanged
+        ? { ...state.settings, lastUsedCounterId: counterId }
+        : state.settings;
 
       set({
         counters: nextCounters,
         dailyLogs: nextLogs,
         todayDate: localToday,
+        settings: nextSettings,
         undoStackByCounter: {
           ...state.undoStackByCounter,
           [counterId]: nextStack,
@@ -287,6 +295,10 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
           ? { ...state.pausedAtMalaByCounter, [counterId]: true }
           : state.pausedAtMalaByCounter,
       });
+
+      if (lastUsedChanged) {
+        void saveSettings(nextSettings);
+      }
 
       dirtyCounterIds.add(counterId);
       dirtyLogKeys.add(logKey(counterId, localToday));
@@ -652,6 +664,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
             : null,
         completionMessage: input.completionMessage?.trim() || null,
         autoCountEnabled: Boolean(input.autoCountEnabled),
+        backgroundTint: input.backgroundTint ?? 'none',
       };
 
       if (counter.reminderEnabled) {
@@ -702,6 +715,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         sittingTargetMalas: source.sittingTargetMalas,
         completionMessage: source.completionMessage,
         autoCountEnabled: source.autoCountEnabled,
+        backgroundTint: source.backgroundTint ?? 'none',
       });
     },
 
@@ -793,6 +807,8 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
             : existing.completionMessage,
         autoCountEnabled:
           patch.autoCountEnabled !== undefined ? patch.autoCountEnabled : existing.autoCountEnabled,
+        backgroundTint:
+          patch.backgroundTint !== undefined ? patch.backgroundTint : existing.backgroundTint,
         updatedAt: new Date().toISOString(),
       };
 
@@ -915,6 +931,31 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       };
       set({ settings: nextSettings });
       await saveSettings(nextSettings);
+    },
+
+    toggleFavoritePreset: async (presetId) => {
+      const prev = get().settings.favoritePresetIds ?? [];
+      const exists = prev.includes(presetId);
+      const nextFavs = exists ? prev.filter((id) => id !== presetId) : [...prev, presetId];
+      await get().updateSettings({ favoritePresetIds: nextFavs });
+    },
+
+    addCustomPreset: async (input) => {
+      const preset: MantraPreset = {
+        ...input,
+        id: `custom-${Date.now().toString(36)}`,
+        isCustom: true,
+      };
+      const prev = get().settings.customPresets ?? [];
+      await get().updateSettings({ customPresets: [preset, ...prev] });
+      return preset;
+    },
+
+    deleteCustomPreset: async (presetId) => {
+      const prev = get().settings.customPresets ?? [];
+      await get().updateSettings({
+        customPresets: prev.filter((p) => p.id !== presetId),
+      });
     },
 
     importBackup: async (payload) => {

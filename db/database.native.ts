@@ -62,7 +62,8 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       hidden INTEGER NOT NULL DEFAULT 0,
       sitting_target_malas INTEGER,
       completion_message TEXT,
-      auto_count_enabled INTEGER NOT NULL DEFAULT 0
+      auto_count_enabled INTEGER NOT NULL DEFAULT 0,
+      background_tint TEXT NOT NULL DEFAULT 'none'
     );
 
     CREATE TABLE IF NOT EXISTS daily_logs (
@@ -112,6 +113,7 @@ async function ensureCounterColumns(db: SQLite.SQLiteDatabase): Promise<void> {
     ['sitting_target_malas', 'INTEGER'],
     ['completion_message', 'TEXT'],
     ['auto_count_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+    ['background_tint', "TEXT NOT NULL DEFAULT 'none'"],
   ];
   for (const [col, def] of migrations) {
     if (!existing.has(col)) {
@@ -165,6 +167,7 @@ interface CounterRow {
   sitting_target_malas?: number | null;
   completion_message?: string | null;
   auto_count_enabled?: number | null;
+  background_tint?: string | null;
 }
 
 function mapRowToCounter(row: CounterRow): Counter {
@@ -206,6 +209,12 @@ function mapRowToCounter(row: CounterRow): Counter {
     sittingTargetMalas: row.sitting_target_malas ?? null,
     completionMessage: row.completion_message ?? null,
     autoCountEnabled: row.auto_count_enabled === 1,
+    backgroundTint:
+      row.background_tint === 'lotus' ||
+      row.background_tint === 'mandala' ||
+      row.background_tint === 'aura'
+        ? row.background_tint
+        : 'none',
   };
 }
 
@@ -223,8 +232,9 @@ async function insertCounterRow(
       reminder_time, reminder_message, notification_id,
       pacing_interval_sec, reference_audio_uri, sankalpa_target_count,
       sankalpa_end_date, notes, namavali_mode, category,
-      locked, hidden, sitting_target_malas, completion_message, auto_count_enabled
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      locked, hidden, sitting_target_malas, completion_message, auto_count_enabled,
+      background_tint
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       c.id,
       c.name,
@@ -263,6 +273,7 @@ async function insertCounterRow(
       c.sittingTargetMalas,
       c.completionMessage,
       c.autoCountEnabled ? 1 : 0,
+      c.backgroundTint ?? 'none',
     ]
   );
 }

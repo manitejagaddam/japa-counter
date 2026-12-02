@@ -26,7 +26,8 @@ jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(),
 }));
 
-import { MANTRA_LIBRARY } from '../constants/mantras';
+import { getDailyQuote, getPresetMeta, MANTRA_LIBRARY } from '../constants/mantras';
+import { COLOR_BLIND_ACCENT_COLORS, THEMES } from '../constants/themes';
 import { DEFAULT_SETTINGS, sanitizeCounter, sanitizeSettings } from '../db/defaults';
 import { useJapaStore } from '../store/useJapaStore';
 import { buildBackupPayload, parseBackupJson } from '../utils/backup';
@@ -158,6 +159,35 @@ describe('Japa Store Integration', () => {
     const reordered = useJapaStore.getState().counters;
     expect(reordered[0].id).toBe(created.id);
     expect(reordered[0].pinned).toBe(true);
+
+    // Tap updates lastUsedCounterId automatically & library favorites/custom presets work
+    expect(useJapaStore.getState().settings.lastUsedCounterId).toBe(created.id);
+
+    await useJapaStore.getState().toggleFavoritePreset('om-namah-shivaya');
+    expect(useJapaStore.getState().settings.favoritePresetIds).toContain('om-namah-shivaya');
+    await useJapaStore.getState().toggleFavoritePreset('om-namah-shivaya');
+    expect(useJapaStore.getState().settings.favoritePresetIds).not.toContain('om-namah-shivaya');
+
+    const addedCustom = await useJapaStore.getState().addCustomPreset({
+      category: 'mantra',
+      deity: 'universal',
+      names: { en: 'Soham', hi: 'सोऽहम्', te: 'సోహం' },
+      scripts: { en: 'Soham', hi: 'सोऽहम्', te: 'సోహం' },
+      transliteration: 'So Ham',
+      meanings: { en: 'I am That', hi: 'मैं वही हूँ', te: 'నేను అదే' },
+      color: '#21768A',
+      icon: 'om',
+      defaultBeads: 108,
+    });
+    expect(useJapaStore.getState().settings.customPresets.map((p) => p.id)).toContain(addedCustom.id);
+    await useJapaStore.getState().deleteCustomPreset(addedCustom.id);
+    expect(useJapaStore.getState().settings.customPresets).toHaveLength(0);
+
+    // Theme & daily quote checks
+    expect(THEMES.high_contrast.text).toBe('#FFFFFF');
+    expect(COLOR_BLIND_ACCENT_COLORS.length).toBe(8);
+    expect(getDailyQuote('2026-12-02').sanskrit.length).toBeGreaterThan(0);
+    expect(getPresetMeta(MANTRA_LIBRARY[0]).deity).toBe('shiva');
 
     // Import backup restores snapshot cleanly
     const backup = buildBackupPayload(

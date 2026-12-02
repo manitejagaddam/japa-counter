@@ -4,11 +4,13 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -17,17 +19,23 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CounterCard } from '@/components/CounterCard';
-import { getLocalizedPreset, MANTRA_LIBRARY, MantraPreset } from '@/constants/mantras';
+import {
+  getLocalizedPreset,
+  getPresetMeta,
+  MANTRA_LIBRARY,
+  MantraPreset,
+} from '@/constants/mantras';
 import {
   ACCENT_COLORS,
   BEAD_PRESETS,
+  COLOR_BLIND_ACCENT_COLORS,
   COUNTER_ICONS,
   getScriptFontFamily,
 } from '@/constants/themes';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
-import { Counter, LanguageCode } from '@/types/japa';
+import { Counter, CounterBackgroundStyle, LanguageCode } from '@/types/japa';
 import { formatReminderTime } from '@/utils/date';
 
 export default function CounterFormScreen() {
@@ -37,8 +45,14 @@ export default function CounterFormScreen() {
   const { t, language } = useTranslation();
 
   const existing = useJapaStore((s) => (id ? s.counters.find((c) => c.id === id) : undefined));
+  const settings = useJapaStore((s) => s.settings);
   const createCounter = useJapaStore((s) => s.createCounter);
   const updateCounter = useJapaStore((s) => s.updateCounter);
+  const toggleFavoritePreset = useJapaStore((s) => s.toggleFavoritePreset);
+  const addCustomPreset = useJapaStore((s) => s.addCustomPreset);
+  const deleteCustomPreset = useJapaStore((s) => s.deleteCustomPreset);
+
+  const swatchPalette = settings.colorBlindSafe ? COLOR_BLIND_ACCENT_COLORS : ACCENT_COLORS;
 
   const isEditing = Boolean(existing);
 
@@ -78,6 +92,9 @@ export default function CounterFormScreen() {
   );
   const [completionMessage, setCompletionMessage] = useState(existing?.completionMessage ?? '');
   const [autoCountEnabled, setAutoCountEnabled] = useState(existing?.autoCountEnabled ?? false);
+  const [backgroundTint, setBackgroundTint] = useState<CounterBackgroundStyle>(
+    existing?.backgroundTint ?? 'none'
+  );
   const [sankalpaTargetText, setSankalpaTargetText] = useState(
     existing?.sankalpaTargetCount ? String(existing.sankalpaTargetCount) : ''
   );
@@ -94,7 +111,10 @@ export default function CounterFormScreen() {
   const [libraryCategory, setLibraryCategory] = useState<'all' | 'mantra' | 'shloka' | 'namavali'>(
     'all'
   );
+  const [libraryDeity, setLibraryDeity] = useState<string>('all');
   const [librarySearch, setLibrarySearch] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -149,6 +169,7 @@ export default function CounterFormScreen() {
       sittingTargetMalas: parsedSitting,
       completionMessage: completionMessage.trim() || null,
       autoCountEnabled,
+      backgroundTint,
     }),
     [
       existing?.id,
@@ -178,6 +199,7 @@ export default function CounterFormScreen() {
       parsedSitting,
       completionMessage,
       autoCountEnabled,
+      backgroundTint,
       stopAtTarget,
       pauseOnCompletion,
       reminderEnabled,
@@ -213,33 +235,109 @@ export default function CounterFormScreen() {
     }
   };
 
+  const handleShareMantra = async () => {
+    const content = [name, mantraText, transliteration, meaning].filter(Boolean).join('\n\n');
+    if (!content.trim()) return;
+    try {
+      await Share.share({ message: content, title: name || 'Mantra' });
+    } catch {
+      // Cancelled
+    }
+  };
+
+  const handleSaveToLibrary = async () => {
+    const title = name.trim();
+    const script = mantraText.trim();
+    if (!title || !script) {
+      Alert.alert(t('app_name'), 'Enter both Name and Mantra Text first.');
+      return;
+    }
+    await addCustomPreset({
+      category: namavaliMode ? 'namavali' : 'mantra',
+      deity: category,
+      names: { en: title, hi: title, te: title },
+      scripts: { en: script, hi: script, te: script },
+      transliteration: transliteration.trim(),
+      meanings: { en: meaning.trim(), hi: meaning.trim(), te: meaning.trim() },
+      color,
+      icon,
+      defaultBeads: parsedBeads,
+    });
+    Alert.alert(t('app_name'), `Saved "${title}" to your Mantra Library.`);
+  };
+
+  const applyImportedText = () => {
+    const raw = importText.trim();
+    if (!raw) return;
+    if (raw.includes('|')) {
+      const [pName, pScript, pMean] = raw.split('|').map((s) => s.trim());
+      if (pName && !name.trim()) setName(pName);
+      if (pScript) setMantraText(pScript);
+      if (pMean) setMeaning(pMean);
+    } else {
+      const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+      if (!name.trim() && lines.length > 1) {
+        setName(lines[0].slice(0, 48));
+        setMantraText(lines.join('\n'));
+      } else {
+        setMantraText(raw);
+      }
+    }
+    setImportText('');
+    setImportOpen(false);
+  };
+
   const applyPreset = (preset: MantraPreset) => {
     const localized = getLocalizedPreset(preset, libraryLang);
+    const meta = getPresetMeta(preset);
     setName(localized.name);
     setMantraText(localized.mantraText);
     setTransliteration(localized.transliteration);
     setMeaning(localized.meaning);
     setColor(preset.color);
     setIcon(preset.icon);
+    setCategory(meta.deity);
     setBeadsPerMalaText(String(preset.defaultBeads));
     setNamavaliMode(preset.category === 'namavali');
     setLibraryOpen(false);
   };
 
+  const combinedLibrary = useMemo(
+    () => [...(settings.customPresets ?? []), ...MANTRA_LIBRARY],
+    [settings.customPresets]
+  );
+
   const filteredLibrary = useMemo(() => {
+    const favSet = new Set(settings.favoritePresetIds ?? []);
     const byCat =
       libraryCategory === 'all'
-        ? MANTRA_LIBRARY
-        : MANTRA_LIBRARY.filter((item) => item.category === libraryCategory);
+        ? combinedLibrary
+        : combinedLibrary.filter((item) => item.category === libraryCategory);
+
+    const byDeity =
+      libraryDeity === 'all'
+        ? byCat
+        : libraryDeity === 'favorites'
+          ? byCat.filter((item) => favSet.has(item.id))
+          : libraryDeity === 'custom'
+            ? byCat.filter((item) => Boolean(item.isCustom))
+            : byCat.filter((item) => getPresetMeta(item).deity === libraryDeity);
+
     const q = librarySearch.trim().toLowerCase();
-    if (!q) return byCat;
-    return byCat.filter(
+    if (!q) return byDeity;
+    return byDeity.filter(
       (item) =>
         Object.values(item.names).some((v) => v?.toLowerCase().includes(q)) ||
         Object.values(item.scripts).some((v) => v?.toLowerCase().includes(q)) ||
         item.transliteration.toLowerCase().includes(q)
     );
-  }, [librarySearch, libraryCategory]);
+  }, [
+    combinedLibrary,
+    libraryCategory,
+    libraryDeity,
+    librarySearch,
+    settings.favoritePresetIds,
+  ]);
 
   const reminderDateObj = useMemo(() => {
     const [h, m] = reminderTime.split(':').map(Number);
@@ -293,6 +391,7 @@ export default function CounterFormScreen() {
         sittingTargetMalas: parsedSitting,
         completionMessage: completionMessage.trim() || null,
         autoCountEnabled,
+        backgroundTint,
       };
 
       if (isEditing && existing) {
@@ -370,6 +469,28 @@ export default function CounterFormScreen() {
             </View>
             <Ionicons name="book-outline" size={22} color={color} />
           </Pressable>
+
+          {/* Import Paste / Save to Library / Share Mantra Quick Row */}
+          <View style={styles.formQuickActions}>
+            <Pressable
+              onPress={() => setImportOpen(true)}
+              style={[styles.formQuickBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Ionicons name="clipboard-outline" size={15} color={color} />
+              <Text style={[styles.formQuickBtnText, { color: palette.text }]}>Paste Text</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void handleSaveToLibrary()}
+              style={[styles.formQuickBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Ionicons name="bookmark-outline" size={15} color={color} />
+              <Text style={[styles.formQuickBtnText, { color: palette.text }]}>Save Preset</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void handleShareMantra()}
+              style={[styles.formQuickBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Ionicons name="share-social-outline" size={15} color={color} />
+              <Text style={[styles.formQuickBtnText, { color: palette.text }]}>Share</Text>
+            </Pressable>
+          </View>
 
           {errorMsg ? (
             <View style={[styles.errorBox, { backgroundColor: `${palette.danger}1F` }]}>
@@ -553,7 +674,7 @@ export default function CounterFormScreen() {
               {t('field_color')}
             </Text>
             <View style={styles.swatchRow}>
-              {ACCENT_COLORS.map((hex) => (
+              {swatchPalette.map((hex) => (
                 <Pressable
                   key={hex}
                   onPress={() => setColor(hex)}
@@ -630,6 +751,32 @@ export default function CounterFormScreen() {
                 );
               })}
             </ScrollView>
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              Counting Pad Watermark
+            </Text>
+            <View style={styles.libraryLangRow}>
+              {(['none', 'lotus', 'mandala', 'aura'] as const).map((bg) => {
+                const active = backgroundTint === bg;
+                return (
+                  <Pressable
+                    key={bg}
+                    onPress={() => setBackgroundTint(bg)}
+                    style={[
+                      styles.libraryLangPill,
+                      { flex: 1, backgroundColor: active ? color : palette.surfaceMuted },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.libraryLangText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary, textTransform: 'capitalize' },
+                      ]}>
+                      {bg}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
           {/* Per-Counter Settings */}
@@ -1070,6 +1217,46 @@ export default function CounterFormScreen() {
               contentContainerStyle={styles.libraryLangRow}>
               {(
                 [
+                  { id: 'all', label: 'All Deities' },
+                  { id: 'favorites', label: '★ Favorites' },
+                  { id: 'custom', label: 'My Presets' },
+                  { id: 'shiva', label: 'Shiva' },
+                  { id: 'vishnu', label: 'Vishnu' },
+                  { id: 'devi', label: 'Devi' },
+                  { id: 'ganesha', label: 'Ganesha' },
+                  { id: 'hanuman', label: 'Hanuman' },
+                  { id: 'buddhist', label: 'Buddhist' },
+                  { id: 'sikh', label: 'Sikh' },
+                  { id: 'universal', label: 'Universal' },
+                ] as const
+              ).map((opt) => {
+                const active = libraryDeity === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => setLibraryDeity(opt.id)}
+                    style={[
+                      styles.libraryLangPill,
+                      { backgroundColor: active ? color : palette.surfaceMuted },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.libraryLangText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.libraryLangRow}>
+              {(
+                [
                   { id: 'te', label: 'తెలుగు' },
                   { id: 'hi', label: 'हिन्दी' },
                   { id: 'ta', label: 'தமிழ்' },
@@ -1106,6 +1293,8 @@ export default function CounterFormScreen() {
           <ScrollView contentContainerStyle={styles.libraryList}>
             {filteredLibrary.map((item) => {
               const localized = getLocalizedPreset(item, libraryLang);
+              const meta = getPresetMeta(item);
+              const isFav = (settings.favoritePresetIds ?? []).includes(item.id);
               const isNamavali = item.category === 'namavali';
               const previewScript = isNamavali
                 ? `${localized.mantraText.split('\n').slice(0, 3).join('\n')}\n… +105 names`
@@ -1117,15 +1306,16 @@ export default function CounterFormScreen() {
                     ? 'SHLOKA'
                     : 'MANTRA';
               return (
-                <Pressable
+                <View
                   key={item.id}
-                  onPress={() => applyPreset(item)}
                   style={[
                     styles.libraryItem,
                     { backgroundColor: palette.surface, borderColor: palette.border },
                   ]}>
                   <View style={styles.libraryItemTop}>
-                    <View style={styles.libraryItemTitleWrap}>
+                    <Pressable
+                      onPress={() => applyPreset(item)}
+                      style={styles.libraryItemTitleWrap}>
                       <Text style={[styles.libraryItemName, { color: item.color }]} numberOfLines={1}>
                         {localized.name}
                       </Text>
@@ -1138,30 +1328,101 @@ export default function CounterFormScreen() {
                           {catLabel}
                         </Text>
                       </View>
+                    </Pressable>
+                    <View style={styles.libraryItemActions}>
+                      <Pressable
+                        hitSlop={8}
+                        onPress={() => void toggleFavoritePreset(item.id)}>
+                        <Ionicons
+                          name={isFav ? 'star' : 'star-outline'}
+                          size={20}
+                          color={isFav ? '#E5A23C' : palette.textMuted}
+                        />
+                      </Pressable>
+                      {item.isCustom ? (
+                        <Pressable
+                          hitSlop={8}
+                          onPress={() => void deleteCustomPreset(item.id)}>
+                          <Ionicons name="trash-outline" size={18} color={palette.danger} />
+                        </Pressable>
+                      ) : null}
+                      <Pressable hitSlop={8} onPress={() => applyPreset(item)}>
+                        <Ionicons name="add-circle-outline" size={22} color={item.color} />
+                      </Pressable>
                     </View>
-                    <Ionicons name="add-circle-outline" size={22} color={item.color} />
                   </View>
-                  <Text
-                    style={[
-                      styles.libraryItemMantra,
-                      {
-                        color: palette.text,
-                        fontFamily: getScriptFontFamily(localized.mantraText, 'serif'),
-                      },
-                    ]}>
-                    {previewScript}
-                  </Text>
-                  <Text style={[styles.libraryItemTranslit, { color: palette.textSecondary }]}>
-                    {localized.transliteration}
-                  </Text>
-                  <Text style={[styles.libraryItemMeaning, { color: palette.textMuted }]}>
-                    {localized.meaning}
-                  </Text>
-                </Pressable>
+                  <Pressable onPress={() => applyPreset(item)} style={styles.libraryItemBodyBtn}>
+                    <Text
+                      style={[
+                        styles.libraryItemMantra,
+                        {
+                          color: palette.text,
+                          fontFamily: getScriptFontFamily(localized.mantraText, 'serif'),
+                        },
+                      ]}>
+                      {previewScript}
+                    </Text>
+                    <Text style={[styles.libraryItemTranslit, { color: palette.textSecondary }]}>
+                      {localized.transliteration}
+                    </Text>
+                    <Text style={[styles.libraryItemMeaning, { color: palette.textMuted }]}>
+                      {localized.meaning}
+                    </Text>
+                    {meta.benefits || meta.bestTime ? (
+                      <Text style={[styles.libraryItemMeta, { color: item.color }]}>
+                        {[meta.benefits, meta.bestTime, meta.recommendedReps].filter(Boolean).join(' • ')}
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                </View>
               );
             })}
           </ScrollView>
         </SafeAreaView>
+      </Modal>
+
+      {/* Paste / Import Mantra Modal */}
+      <Modal
+        visible={importOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setImportOpen(false)}>
+        <View style={styles.importBackdrop}>
+          <View
+            style={[
+              styles.importCard,
+              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.cardTitle, { color: palette.text }]}>Import Mantra from Text</Text>
+            <Text style={[styles.hintText, { color: palette.textSecondary }]}>
+              {'Paste mantra text, or use "Name | Mantra | Meaning"'}
+            </Text>
+            <TextInput
+              value={importText}
+              onChangeText={setImportText}
+              multiline
+              placeholder="Om Namah Shivaya | ॐ नमः शिवाय | I bow to Shiva"
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                styles.multiline,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+            <View style={styles.formQuickActions}>
+              <Pressable
+                onPress={() => setImportOpen(false)}
+                style={[styles.formQuickBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+                <Text style={[styles.formQuickBtnText, { color: palette.text }]}>{t('cancel')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={applyImportedText}
+                style={[styles.formQuickBtn, { backgroundColor: color, borderColor: color }]}>
+                <Text style={[styles.formQuickBtnText, { color: '#FFFFFF' }]}>Apply</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -1488,5 +1749,51 @@ const styles = StyleSheet.create({
   libraryItemMeaning: {
     fontSize: 12.5,
     lineHeight: 18,
+  },
+  libraryItemActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  libraryItemBodyBtn: {
+    gap: 5,
+  },
+  libraryItemMeta: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  formQuickActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  formQuickBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 13,
+    borderWidth: 1,
+  },
+  formQuickBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  importBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.52)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  importCard: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 18,
+    gap: 10,
   },
 });

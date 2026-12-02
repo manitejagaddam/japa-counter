@@ -102,6 +102,26 @@ export const THEMES: Record<ThemeMode, ThemePalette> = {
     ringTrack: '#F0D8B8',
     beadInactive: '#E8CBA5',
   },
+  high_contrast: {
+    mode: 'high_contrast',
+    isDark: true,
+    background: '#000000',
+    surface: '#0A0A0A',
+    surfaceElevated: '#141414',
+    surfaceMuted: '#1F1F1F',
+    text: '#FFFFFF',
+    textSecondary: '#FACC15',
+    textMuted: '#E5E7EB',
+    border: '#FFFFFF',
+    accentDefault: '#38BDF8',
+    success: '#4ADE80',
+    warning: '#FACC15',
+    danger: '#FB7185',
+    cardShadow: 'rgba(0, 0, 0, 0)',
+    tabBar: '#000000',
+    ringTrack: '#3F3F46',
+    beadInactive: '#52525B',
+  },
 };
 
 export const ACCENT_COLORS = [
@@ -113,6 +133,17 @@ export const ACCENT_COLORS = [
   '#4B5BA6', // Sacred Indigo
   '#9E6B1E', // Temple Gold
   '#7A543E', // Sandalwood
+];
+
+export const COLOR_BLIND_ACCENT_COLORS = [
+  '#E69F00', // Okabe-Ito Orange
+  '#0072B2', // Okabe-Ito Blue
+  '#009E73', // Bluish Green
+  '#D55E00', // Vermilion
+  '#CC79A7', // Reddish Purple
+  '#56B4E9', // Sky Blue
+  '#F0E442', // Amber Yellow
+  '#4B5563', // Neutral Slate
 ];
 
 export interface CounterIconOption {

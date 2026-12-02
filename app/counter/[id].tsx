@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -15,6 +16,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Svg, { Circle, Polygon } from 'react-native-svg';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -434,11 +436,12 @@ export default function CountingScreen() {
         playSoundInstant(bellChoice);
       }
 
-      // Subtle celebratory aura pulse
-      auraScale.set(0.92);
-      auraOpacity.set(0.7);
-      auraScale.set(withTiming(1.16, { duration: 680, easing: Easing.out(Easing.cubic) }));
-      auraOpacity.set(withTiming(0, { duration: 700 }));
+      if (!settings.reduceMotion) {
+        auraScale.set(0.92);
+        auraOpacity.set(0.7);
+        auraScale.set(withTiming(1.16, { duration: 680, easing: Easing.out(Easing.cubic) }));
+        auraOpacity.set(withTiming(0, { duration: 700 }));
+      }
 
       setMalaBannerCount(result.progress.malasCompleted);
 
@@ -461,17 +464,18 @@ export default function CountingScreen() {
       }
     }
 
-    // Smooth bead press animation
-    tapScale.set(
-      withSequence(
-        withTiming(0.955, { duration: 55 }),
-        withSpring(1, { damping: 14, stiffness: 320 })
-      )
-    );
-    rippleScale.set(0.88);
-    rippleOpacity.set(0.25);
-    rippleScale.set(withTiming(1.08, { duration: 240, easing: Easing.out(Easing.quad) }));
-    rippleOpacity.set(withTiming(0, { duration: 240 }));
+    if (!settings.reduceMotion) {
+      tapScale.set(
+        withSequence(
+          withTiming(0.955, { duration: 55 }),
+          withSpring(1, { damping: 14, stiffness: 320 })
+        )
+      );
+      rippleScale.set(0.88);
+      rippleOpacity.set(0.25);
+      rippleScale.set(withTiming(1.08, { duration: 240, easing: Easing.out(Easing.quad) }));
+      rippleOpacity.set(withTiming(0, { duration: 240 }));
+    }
   };
 
   const clearHoldTimers = () => {
@@ -933,6 +937,54 @@ export default function CountingScreen() {
           ) : null}
 
           <View style={[styles.visualContainer, { width: ringSize, height: ringSize }]}>
+            {/* Sacred Counter Watermark Background */}
+            {counter.backgroundTint === 'lotus' ? (
+              <Text
+                pointerEvents="none"
+                style={[styles.watermarkSymbol, { opacity: 0.08, fontSize: ringSize * 0.56 }]}>
+                🪷
+              </Text>
+            ) : counter.backgroundTint === 'mandala' ? (
+              <Svg
+                pointerEvents="none"
+                width={ringSize}
+                height={ringSize}
+                style={styles.watermarkSvg}>
+                <Circle
+                  cx={ringSize / 2}
+                  cy={ringSize / 2}
+                  r={ringSize * 0.34}
+                  stroke={counterColor}
+                  strokeWidth={1.2}
+                  fill="none"
+                  opacity={0.14}
+                />
+                <Polygon
+                  points={`${ringSize / 2},${ringSize * 0.16} ${ringSize * 0.84},${ringSize / 2} ${ringSize / 2},${ringSize * 0.84} ${ringSize * 0.16},${ringSize / 2}`}
+                  stroke={counterColor}
+                  strokeWidth={1}
+                  fill="none"
+                  opacity={0.14}
+                />
+              </Svg>
+            ) : counter.backgroundTint === 'aura' ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.ambientHalo,
+                  {
+                    width: Math.round(ringSize * 0.96),
+                    height: Math.round(ringSize * 0.96),
+                    borderRadius: Math.round(ringSize * 0.96) / 2,
+                    top: (ringSize - Math.round(ringSize * 0.96)) / 2,
+                    left: (ringSize - Math.round(ringSize * 0.96)) / 2,
+                    backgroundColor: `${counterColor}14`,
+                    borderColor: `${counterColor}30`,
+                  },
+                ]}
+              />
+            ) : null}
+
             {/* Concentric Ambient Halo (strictly locked to visualContainer center) */}
             <View
               pointerEvents="none"
@@ -1778,6 +1830,21 @@ export default function CountingScreen() {
             <Pressable
               onPress={() => {
                 setDisplaySheetOpen(false);
+                void Share.share({
+                  message: `${counter.name}\n${counter.mantraText}\nProgress: ${progress.malasCompleted} malas (${counter.totalCount} chants)`,
+                  title: counter.name,
+                }).catch(() => {});
+              }}
+              style={[styles.sheetEditBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons name="share-social-outline" size={18} color={palette.text} />
+              <Text style={[styles.sheetActionText, { color: palette.text }]}>
+                Share Progress & Mantra
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setDisplaySheetOpen(false);
                 router.push(`/counter/form?id=${counter.id}`);
               }}
               style={[styles.sheetEditBtn, { backgroundColor: `${counterColor}18` }]}>
@@ -2152,6 +2219,15 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 40,
+  },
+  watermarkSymbol: {
+    position: 'absolute',
+    textAlign: 'center',
+  },
+  watermarkSvg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
   counterName: {
     fontSize: 17,

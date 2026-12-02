@@ -1,15 +1,229 @@
-import { LanguageCode } from '@/types/japa';
+import { LanguageCode, MantraPreset } from '@/types/japa';
 
-export interface MantraPreset {
-  id: string;
-  category: 'mantra' | 'shloka' | 'namavali';
-  names: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
-  scripts: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
-  transliteration: string;
-  meanings: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
-  color: string;
-  icon: string;
-  defaultBeads: number;
+export type { MantraPreset };
+
+export interface DailyQuote {
+  sanskrit: string;
+  text: string;
+  source: string;
+}
+
+export const DAILY_QUOTES: DailyQuote[] = [
+  {
+    sanskrit: 'यज्ञानां जपयज्ञोऽस्मि',
+    text: 'Among all spiritual offerings, I am the offering of silent Japa.',
+    source: 'Bhagavad Gita 10.25',
+  },
+  {
+    sanskrit: 'असतो मा सद्गमय',
+    text: 'Lead us from the unreal to the Real, from darkness to Light.',
+    source: 'Brihadaranyaka Upanishad',
+  },
+  {
+    sanskrit: 'योगः कर्मसु कौशलम्',
+    text: 'Steady presence of mind in every sacred action is Yoga.',
+    source: 'Bhagavad Gita 2.50',
+  },
+  {
+    sanskrit: 'शान्तिः शान्तिः शान्तिः',
+    text: 'One unhurried bead with full awareness outweighs a thousand rushed chants.',
+    source: 'Traditional Sadhana Wisdom',
+  },
+  {
+    sanskrit: 'ॐ पूर्णमदः पूर्णमिदम्',
+    text: 'From wholeness arises wholeness; peace abides in the quiet heart.',
+    source: 'Isha Upanishad',
+  },
+  {
+    sanskrit: 'मन एव मनुष्याणां कारणं बन्धमोक्षयोः',
+    text: 'A calm, mantra-anchored mind becomes the gateway to inner freedom.',
+    source: 'Amritabindu Upanishad',
+  },
+  {
+    sanskrit: 'सत्यमेव जयते नानृतम्',
+    text: 'Truth and steady daily devotion always prevail.',
+    source: 'Mundaka Upanishad',
+  },
+];
+
+export function getDailyQuote(dateStr: string): DailyQuote {
+  let hash = 0;
+  for (let i = 0; i < dateStr.length; i++) {
+    hash = (hash * 31 + dateStr.charCodeAt(i)) >>> 0;
+  }
+  return DAILY_QUOTES[hash % DAILY_QUOTES.length];
+}
+
+const PRESET_METADATA: Record<
+  string,
+  { deity: string; benefits: string; bestTime: string; recommendedReps: string }
+> = {
+  'om-namah-shivaya': {
+    deity: 'shiva',
+    benefits: 'Inner stillness, purification, fearlessness',
+    bestTime: 'Dawn (Brahma Muhurta) or Pradosh evening',
+    recommendedReps: '108 or 1,008 daily',
+  },
+  'gayatri-mantra': {
+    deity: 'universal',
+    benefits: 'Clarity of intellect, spiritual illumination',
+    bestTime: 'Sunrise, Noon & Sunset (Sandhya)',
+    recommendedReps: '108 daily',
+  },
+  'hare-krishna': {
+    deity: 'vishnu',
+    benefits: 'Joyful devotion, peace of mind',
+    bestTime: 'Early morning or anytime',
+    recommendedReps: '108 x 4 to 16 malas',
+  },
+  'maha-mrityunjaya': {
+    deity: 'shiva',
+    benefits: 'Healing, vitality & protection',
+    bestTime: 'Before sunrise / Monday mornings',
+    recommendedReps: '11 or 108 daily',
+  },
+  'om-namo-bhagavate': {
+    deity: 'vishnu',
+    benefits: 'Surrender, liberation & serenity',
+    bestTime: 'Morning after bath',
+    recommendedReps: '108 daily',
+  },
+  'om-namo-narayanaya': {
+    deity: 'vishnu',
+    benefits: 'Harmony, grace & universal compassion',
+    bestTime: 'Morning or Ekadashi',
+    recommendedReps: '108 daily',
+  },
+  'om-venkatesaya': {
+    deity: 'vishnu',
+    benefits: 'Well-being, abundance & steady grace',
+    bestTime: 'Saturday mornings / dawn',
+    recommendedReps: '108 daily',
+  },
+  'om-gam-ganapataye': {
+    deity: 'ganesha',
+    benefits: 'Removes obstacles & sharpens focus',
+    bestTime: 'Start of any practice or morning',
+    recommendedReps: '21 or 108',
+  },
+  'vakratunda-mahakaya': {
+    deity: 'ganesha',
+    benefits: 'Auspicious beginnings & clarity',
+    bestTime: 'Before study or work',
+    recommendedReps: '11 or 27',
+  },
+  'hanuman-mantra': {
+    deity: 'hanuman',
+    benefits: 'Courage, strength & devotion',
+    bestTime: 'Tuesday / Saturday mornings',
+    recommendedReps: '108',
+  },
+  'devi-sarva-mangala': {
+    deity: 'devi',
+    benefits: 'Auspiciousness & protective grace',
+    bestTime: 'Morning or Friday twilight',
+    recommendedReps: '27 or 108',
+  },
+  'durga-mantra': {
+    deity: 'devi',
+    benefits: 'Inner power & protection',
+    bestTime: 'Morning / Navratri',
+    recommendedReps: '108',
+  },
+  'saraswati-mantra': {
+    deity: 'devi',
+    benefits: 'Wisdom, learning & eloquence',
+    bestTime: 'Early morning before study',
+    recommendedReps: '27 or 108',
+  },
+  'guru-brahma': {
+    deity: 'universal',
+    benefits: 'Gratitude & receptivity to wisdom',
+    bestTime: 'Start of sadhana',
+    recommendedReps: '9 or 27',
+  },
+  'asato-ma': {
+    deity: 'universal',
+    benefits: 'Peace & transcendent insight',
+    bestTime: 'Morning or night meditation',
+    recommendedReps: '9 or 27',
+  },
+  'sarve-bhavantu': {
+    deity: 'universal',
+    benefits: 'Universal loving-kindness & peace',
+    bestTime: 'End of practice',
+    recommendedReps: '9 or 27',
+  },
+  'sahana-vavatu': {
+    deity: 'universal',
+    benefits: 'Harmony in study & practice',
+    bestTime: 'Morning or evening',
+    recommendedReps: '9 or 27',
+  },
+  'tvameva-mata': {
+    deity: 'universal',
+    benefits: 'Deep surrender & trust',
+    bestTime: 'Closing prayer',
+    recommendedReps: '9 or 27',
+  },
+  'om-mani-padme-hum': {
+    deity: 'buddhist',
+    benefits: 'Compassion & clarity',
+    bestTime: 'Anytime',
+    recommendedReps: '108',
+  },
+  waheguru: {
+    deity: 'sikh',
+    benefits: 'Devotional wonder & calm',
+    bestTime: 'Amrit Vela / dawn',
+    recommendedReps: '108',
+  },
+  'shiva-ashtottara-108': {
+    deity: 'shiva',
+    benefits: 'Full 108-name Shiva worship',
+    bestTime: 'Morning / Monday / Pradosham',
+    recommendedReps: '108 names (1 mala)',
+  },
+  'venkateswara-ashtottara-108': {
+    deity: 'vishnu',
+    benefits: 'Full 108-name Tirumala archana',
+    bestTime: 'Morning / Saturday',
+    recommendedReps: '108 names (1 mala)',
+  },
+  'ganesha-ashtottara-108': {
+    deity: 'ganesha',
+    benefits: 'Obstacle removal & auspiciousness',
+    bestTime: 'Morning / Chaturthi',
+    recommendedReps: '108 names (1 mala)',
+  },
+  'lakshmi-ashtottara-108': {
+    deity: 'devi',
+    benefits: 'Harmony, abundance & grace',
+    bestTime: 'Friday morning or evening',
+    recommendedReps: '108 names (1 mala)',
+  },
+  'hanuman-ashtottara-108': {
+    deity: 'hanuman',
+    benefits: 'Strength, vitality & fearlessness',
+    bestTime: 'Tuesday / Saturday',
+    recommendedReps: '108 names (1 mala)',
+  },
+  'vishnu-ashtottara-108': {
+    deity: 'vishnu',
+    benefits: 'Cosmic peace & preservation',
+    bestTime: 'Morning / Ekadashi',
+    recommendedReps: '108 names (1 mala)',
+  },
+};
+
+export function getPresetMeta(preset: MantraPreset) {
+  const mapped = PRESET_METADATA[preset.id];
+  return {
+    deity: preset.deity ?? mapped?.deity ?? 'universal',
+    benefits: preset.benefits ?? mapped?.benefits ?? '',
+    bestTime: preset.bestTime ?? mapped?.bestTime ?? '',
+    recommendedReps: preset.recommendedReps ?? mapped?.recommendedReps ?? `${preset.defaultBeads}`,
+  };
 }
 
 export function getLocalizedPreset(

@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { ACCENT_COLORS } from '@/constants/themes';
+import { ACCENT_COLORS, COLOR_BLIND_ACCENT_COLORS } from '@/constants/themes';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
@@ -170,6 +170,7 @@ export default function SettingsScreen() {
     { id: 'dark', label: t('theme_dark') },
     { id: 'amoled', label: t('theme_amoled') },
     { id: 'saffron', label: t('theme_saffron') },
+    { id: 'high_contrast', label: 'Hi-Con' },
   ];
 
   const soundOptions: { id: SoundChoice; label: string }[] = [
@@ -288,7 +289,7 @@ export default function SettingsScreen() {
             {t('accent_color_label')}
           </Text>
           <View style={styles.swatchRow}>
-            {ACCENT_COLORS.map((hex) => (
+            {(settings.colorBlindSafe ? COLOR_BLIND_ACCENT_COLORS : ACCENT_COLORS).map((hex) => (
               <Pressable
                 key={hex}
                 hitSlop={4}
@@ -305,6 +306,40 @@ export default function SettingsScreen() {
                 ) : null}
               </Pressable>
             ))}
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border, marginTop: 2 }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>
+                Color-Blind Safe Palette
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(settings.colorBlindSafe)}
+              onValueChange={(val) => {
+                const nextSwatches = val ? COLOR_BLIND_ACCENT_COLORS : ACCENT_COLORS;
+                void updateSettings({
+                  colorBlindSafe: val,
+                  accentColor: nextSwatches[0],
+                });
+              }}
+              trackColor={{ false: palette.border, true: palette.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>
+                Reduce Motion
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(settings.reduceMotion)}
+              onValueChange={(val) => void updateSettings({ reduceMotion: val })}
+              trackColor={{ false: palette.border, true: palette.accent }}
+              thumbColor="#FFFFFF"
+            />
           </View>
 
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>

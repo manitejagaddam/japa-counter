@@ -6,11 +6,14 @@ import { Alert, FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInpu
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { CounterCard } from '@/components/CounterCard';
+import { getDailyQuote } from '@/constants/mantras';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
 import { Counter, DailyLog } from '@/types/japa';
+import { deriveProgress } from '@/utils/counting';
 import { calculateStreaks } from '@/utils/date';
+import { playSoundInstant, triggerMalaCompleteHaptic, triggerTapHaptic } from '@/utils/feedback';
 
 export default function HomeScreen() {
   const palette = useThemePalette();
@@ -21,7 +24,9 @@ export default function HomeScreen() {
   const counters = useJapaStore((s) => s.counters);
   const dailyLogs = useJapaStore((s) => s.dailyLogs);
   const todayDate = useJapaStore((s) => s.todayDate);
+  const settings = useJapaStore((s) => s.settings);
 
+  const tapCounter = useJapaStore((s) => s.tapCounter);
   const togglePinCounter = useJapaStore((s) => s.togglePinCounter);
   const toggleLockCounter = useJapaStore((s) => s.toggleLockCounter);
   const toggleHideCounter = useJapaStore((s) => s.toggleHideCounter);
@@ -30,9 +35,11 @@ export default function HomeScreen() {
   const deleteCounter = useJapaStore((s) => s.deleteCounter);
   const restoreDeletedCounter = useJapaStore((s) => s.restoreDeletedCounter);
   const reorderCounters = useJapaStore((s) => s.reorderCounters);
+  const updateSettings = useJapaStore((s) => s.updateSettings);
 
-  const [filter, setFilter] = useState<'active' | 'archived'>('active');
+  const [filter, setFilter] = useState<'active' | 'pinned' | 'archived'>('active');
   const [showHidden, setShowHidden] = useState(false);
+  const [quoteDismissed, setQuoteDismissed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
@@ -89,12 +96,26 @@ export default function HomeScreen() {
   }, [dailyLogs, todayDate]);
 
   const hiddenCount = useMemo(() => counters.filter((c) => c.hidden).length, [counters]);
+  const isGrid = (settings.homeViewMode ?? 'list') === 'grid';
+  const sortBy = settings.homeSortBy ?? 'custom';
+
+  const lastUsedCounter = useMemo(() => {
+    if (!settings.lastUsedCounterId) return null;
+    return (
+      counters.find(
+        (c) => c.id === settings.lastUsedCounterId && !c.archived && (!c.hidden || showHidden)
+      ) ?? null
+    );
+  }, [counters, settings.lastUsedCounterId, showHidden]);
+
+  const dailyQuote = useMemo(() => getDailyQuote(todayDate), [todayDate]);
 
   const filteredCounters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return counters.filter((c) => {
+    const list = counters.filter((c) => {
       if (c.hidden && !showHidden) return false;
       if (filter === 'active' && c.archived) return false;
+      if (filter === 'pinned' && (c.archived || !c.pinned)) return false;
       if (filter === 'archived' && !c.archived) return false;
       if (!q) return true;
       return (
@@ -104,7 +125,47 @@ export default function HomeScreen() {
         c.category.toLowerCase().includes(q)
       );
     });
-  }, [counters, filter, searchQuery, showHidden]);
+
+    if (sortBy === 'name') {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    if (sortBy === 'last_used') {
+      return [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    }
+    if (sortBy === 'most_chanted') {
+      return [...list].sort((a, b) => b.totalCount - a.totalCount);
+    }
+    return list;
+  }, [counters, filter, searchQuery, showHidden, sortBy]);
+
+  const cycleSort = () => {
+    const order = ['custom', 'name', 'last_used', 'most_chanted'] as const;
+    const next = order[(order.indexOf(sortBy) + 1) % order.length];
+    void updateSettings({ homeSortBy: next });
+  };
+
+  const sortLabel =
+    sortBy === 'name'
+      ? 'A–Z'
+      : sortBy === 'last_used'
+        ? 'Recent'
+        : sortBy === 'most_chanted'
+          ? 'Top'
+          : 'Order';
+
+  const handleQuickTap = (item: Counter) => {
+    const res = tapCounter(item.id, 1);
+    if (!res || res.blocked) return;
+    if (item.hapticsEnabled) {
+      if (res.malaCompletedNow) triggerMalaCompleteHaptic();
+      else triggerTapHaptic(settings.hapticIntensity);
+    }
+    if (res.malaCompletedNow && item.bellOnCompletion) {
+      playSoundInstant(settings.completionSound === 'none' ? 'bell' : settings.completionSound);
+    } else if (item.soundEnabled && settings.tapSound !== 'none') {
+      playSoundInstant(settings.tapSound);
+    }
+  };
 
   const displayedCounters = useMemo(() => {
     if (!dragOrder) return filteredCounters;
@@ -265,8 +326,9 @@ export default function HomeScreen() {
               styles.filterTrack,
               { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
             ]}>
-            {(['active', 'archived'] as const).map((tab) => {
+            {(['active', 'pinned', 'archived'] as const).map((tab) => {
               const selected = filter === tab;
+              const label = tab === 'pinned' ? t('pin') : t(tab);
               return (
                 <Pressable
                   key={tab}
@@ -280,41 +342,72 @@ export default function HomeScreen() {
                       styles.filterText,
                       { color: selected ? '#FFFFFF' : palette.textSecondary },
                     ]}>
-                    {t(tab)}
+                    {label}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
-          {hiddenCount > 0 ? (
+          <View style={styles.filterRightActions}>
             <Pressable
-              onPress={() => setShowHidden((v) => !v)}
+              onPress={cycleSort}
+              style={[
+                styles.hiddenToggleBtn,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              <Ionicons name="swap-vertical-outline" size={14} color={palette.textSecondary} />
+              <Text style={[styles.hiddenToggleText, { color: palette.textSecondary }]}>
+                {sortLabel}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityLabel="Toggle Grid or List view"
+              onPress={() => void updateSettings({ homeViewMode: isGrid ? 'list' : 'grid' })}
               style={[
                 styles.hiddenToggleBtn,
                 {
-                  backgroundColor: showHidden ? `${palette.accent}1E` : palette.surfaceMuted,
-                  borderColor: showHidden ? palette.accent : palette.border,
+                  backgroundColor: isGrid ? `${palette.accent}1E` : palette.surfaceMuted,
+                  borderColor: isGrid ? palette.accent : palette.border,
                 },
               ]}>
               <Ionicons
-                name={showHidden ? 'eye-outline' : 'eye-off-outline'}
+                name={isGrid ? 'list-outline' : 'grid-outline'}
                 size={15}
-                color={showHidden ? palette.accent : palette.textSecondary}
+                color={isGrid ? palette.accent : palette.textSecondary}
               />
-              <Text
-                style={[
-                  styles.hiddenToggleText,
-                  { color: showHidden ? palette.accent : palette.textSecondary },
-                ]}>
-                {hiddenCount}
-              </Text>
             </Pressable>
-          ) : null}
+            {hiddenCount > 0 ? (
+              <Pressable
+                onPress={() => setShowHidden((v) => !v)}
+                style={[
+                  styles.hiddenToggleBtn,
+                  {
+                    backgroundColor: showHidden ? `${palette.accent}1E` : palette.surfaceMuted,
+                    borderColor: showHidden ? palette.accent : palette.border,
+                  },
+                ]}>
+                <Ionicons
+                  name={showHidden ? 'eye-outline' : 'eye-off-outline'}
+                  size={15}
+                  color={showHidden ? palette.accent : palette.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.hiddenToggleText,
+                    { color: showHidden ? palette.accent : palette.textSecondary },
+                  ]}>
+                  {hiddenCount}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
       </View>
 
       {/* Counters List / Empty State */}
       <FlatList
+        key={isGrid ? 'grid' : 'list'}
+        numColumns={isGrid ? 2 : 1}
         data={displayedCounters}
         keyExtractor={(item) => item.id}
         scrollEnabled={!draggingId}
@@ -322,10 +415,80 @@ export default function HomeScreen() {
         maxToRenderPerBatch={6}
         windowSize={5}
         removeClippedSubviews={Platform.OS === 'android' && !draggingId}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          isGrid && { paddingHorizontal: 11 },
+        ]}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          !searchQuery && filter === 'active' ? (
+            <View style={styles.listHeaderStack}>
+              {lastUsedCounter ? (
+                <Pressable
+                  onPress={() => router.push(`/counter/${lastUsedCounter.id}`)}
+                  style={[
+                    styles.resumeBanner,
+                    {
+                      backgroundColor: `${lastUsedCounter.color || palette.accent}14`,
+                      borderColor: `${lastUsedCounter.color || palette.accent}3A`,
+                    },
+                  ]}>
+                  <View style={styles.resumeLeft}>
+                    <Ionicons
+                      name="play-circle"
+                      size={20}
+                      color={lastUsedCounter.color || palette.accent}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.resumeTitle, { color: palette.text }]} numberOfLines={1}>
+                        Resume: {lastUsedCounter.name}
+                      </Text>
+                      <Text style={[styles.resumeSub, { color: palette.textSecondary }]}>
+                        {(() => {
+                          const p = deriveProgress(
+                            lastUsedCounter.totalCount,
+                            lastUsedCounter.beadsPerMala
+                          );
+                          return `${p.currentBead}/${p.beadsPerMala} • ${p.malasCompleted} ${t('malas_label')}`;
+                        })()}
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={lastUsedCounter.color || palette.accent}
+                  />
+                </Pressable>
+              ) : null}
+
+              {!quoteDismissed ? (
+                <View
+                  style={[
+                    styles.quoteBanner,
+                    { backgroundColor: palette.surface, borderColor: palette.border },
+                  ]}>
+                  <View style={styles.quoteTopRow}>
+                    <Text style={[styles.quoteSanskrit, { color: palette.accent }]} numberOfLines={1}>
+                      {dailyQuote.sanskrit}
+                    </Text>
+                    <Pressable hitSlop={8} onPress={() => setQuoteDismissed(true)}>
+                      <Ionicons name="close" size={14} color={palette.textMuted} />
+                    </Pressable>
+                  </View>
+                  <Text style={[styles.quoteText, { color: palette.textSecondary }]}>
+                    {dailyQuote.text}
+                  </Text>
+                  <Text style={[styles.quoteSource, { color: palette.textMuted }]}>
+                    — {dailyQuote.source}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           <View style={styles.emptyBox}>
             <View
@@ -364,10 +527,12 @@ export default function HomeScreen() {
         renderItem={({ item }) => (
           <CounterCard
             counter={item}
+            compactGrid={isGrid}
             todayCount={todayCountByCounter.get(item.id) ?? 0}
-            isDragging={draggingId === item.id}
-            dragOffsetY={draggingId === item.id ? dragOffsetY : 0}
+            isDragging={!isGrid && draggingId === item.id}
+            dragOffsetY={!isGrid && draggingId === item.id ? dragOffsetY : 0}
             onPress={() => router.push(`/counter/${item.id}`)}
+            onQuickTap={() => handleQuickTap(item)}
             onEdit={() => router.push(`/counter/form?id=${item.id}`)}
             onTogglePin={() => void togglePinCounter(item.id)}
             onArchive={() => {
@@ -728,6 +893,65 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
+  },
+  filterRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  listHeaderStack: {
+    gap: 8,
+    marginBottom: 8,
+  },
+  resumeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  resumeLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  resumeTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  resumeSub: {
+    fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
+  },
+  quoteBanner: {
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    gap: 3,
+  },
+  quoteTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  quoteSanskrit: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    flex: 1,
+  },
+  quoteText: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  quoteSource: {
+    fontSize: 10.5,
+    fontWeight: '600',
   },
   filterPill: {
     paddingHorizontal: 16,
