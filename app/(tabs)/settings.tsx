@@ -4,9 +4,11 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -25,7 +27,15 @@ import {
   SoundChoice,
   ThemeMode,
 } from '@/types/japa';
-import { exportBackupToShareSheet, pickAndParseBackup } from '@/utils/backup';
+import {
+  exportBackupToShareSheet,
+  exportCsvLogsToShareSheet,
+  pickAndParseBackup,
+} from '@/utils/backup';
+import {
+  isBiometricOrPinAvailable,
+  promptBiometricUnlock,
+} from '@/utils/biometrics';
 import { formatReminderTime } from '@/utils/date';
 import {
   playSoundInstant,
@@ -71,6 +81,34 @@ export default function SettingsScreen() {
       }
     } catch {
       Alert.alert(t('app_name'), t('import_error'));
+    }
+  };
+
+  const handleExportCsv = async () => {
+    await flushPendingWrites();
+    try {
+      const shared = await exportCsvLogsToShareSheet(counters, dailyLogs);
+      if (shared) {
+        Alert.alert(t('app_name'), t('export_success'));
+      }
+    } catch {
+      Alert.alert(t('app_name'), t('import_error'));
+    }
+  };
+
+  const handleToggleBiometricLock = async (nextValue: boolean) => {
+    if (!nextValue) {
+      await updateSettings({ biometricLockEnabled: false });
+      return;
+    }
+    const available = await isBiometricOrPinAvailable();
+    if (!available) {
+      Alert.alert(t('app_name'), t('biometric_unavailable'));
+      return;
+    }
+    const ok = await promptBiometricUnlock(t('biometric_unlock_prompt'));
+    if (ok) {
+      await updateSettings({ biometricLockEnabled: true });
     }
   };
 
@@ -459,6 +497,15 @@ export default function SettingsScreen() {
           </Pressable>
 
           <Pressable
+            onPress={() => void handleExportCsv()}
+            style={[styles.actionBtn, { backgroundColor: palette.surfaceMuted }]}>
+            <Ionicons name="document-text-outline" size={20} color={palette.text} />
+            <Text style={[styles.actionBtnText, { color: palette.text }]}>
+              {t('export_csv')}
+            </Text>
+          </Pressable>
+
+          <Pressable
             onPress={() => void handleImport()}
             style={[styles.actionBtn, { backgroundColor: palette.surfaceMuted }]}>
             <Ionicons name="download-outline" size={20} color={palette.text} />
@@ -466,6 +513,41 @@ export default function SettingsScreen() {
               {t('import_backup')}
             </Text>
           </Pressable>
+
+          {Platform.OS !== 'web' && (
+            <View style={[styles.switchRow, { borderColor: palette.border }]}>
+              <View style={styles.switchLeft}>
+                <Text style={[styles.switchTitle, { color: palette.text }]}>
+                  {t('auto_backup_label')}
+                </Text>
+                <Text style={[styles.switchHint, { color: palette.textSecondary }]}>
+                  {t('auto_backup_hint')}
+                </Text>
+              </View>
+              <Switch
+                value={settings.autoBackupEnabled}
+                onValueChange={(val) => void updateSettings({ autoBackupEnabled: val })}
+                trackColor={{ false: palette.border, true: palette.accent }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          )}
+
+          {Platform.OS !== 'web' && (
+            <View style={[styles.switchRow, { borderColor: palette.border }]}>
+              <View style={styles.switchLeft}>
+                <Text style={[styles.switchTitle, { color: palette.text }]}>
+                  {t('biometric_lock_label')}
+                </Text>
+              </View>
+              <Switch
+                value={settings.biometricLockEnabled}
+                onValueChange={(val) => void handleToggleBiometricLock(val)}
+                trackColor={{ false: palette.border, true: palette.accent }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          )}
 
           <Pressable
             onPress={() => setConfirmResetOpen(true)}
@@ -660,5 +742,25 @@ const styles = StyleSheet.create({
   versionText: {
     fontSize: 12,
     marginTop: 2,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  switchLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  switchTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  switchHint: {
+    fontSize: 12,
+    lineHeight: 16,
   },
 });

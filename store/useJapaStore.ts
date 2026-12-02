@@ -11,6 +11,7 @@ import {
   updateCounterOrders,
 } from '@/db/database';
 import { AppSettings, BackupPayload, Counter, CounterInput, DailyLog } from '@/types/japa';
+import { runDailyAutoBackup } from '@/utils/backup';
 import {
   applyResetCurrentMala,
   applyTapIncrement,
@@ -110,6 +111,15 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         settings,
         todayDate: formatLocalDate(),
       });
+      void runDailyAutoBackup(counters, dailyLogs, settings)
+        .then((backupDate) => {
+          if (backupDate) {
+            return get().updateSettings({ lastAutoBackupDate: backupDate });
+          }
+        })
+        .catch(() => {
+          // Ignore non-fatal auto-backup errors on startup
+        });
     },
 
     refreshTodayDate: () => {

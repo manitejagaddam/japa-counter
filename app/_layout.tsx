@@ -13,6 +13,7 @@ import React, { useEffect } from 'react';
 import { AppState, AppStateStatus, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { BiometricLockGate } from '@/components/BiometricLockGate';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useJapaStore } from '@/store/useJapaStore';
 import { initFeedbackAudio } from '@/utils/feedback';
@@ -26,6 +27,7 @@ export default function RootLayout() {
 
   const initialized = useJapaStore((s) => s.initialized);
   const onboardingCompleted = useJapaStore((s) => s.settings.onboardingCompleted);
+  const biometricLockEnabled = useJapaStore((s) => s.settings.biometricLockEnabled);
   const initialize = useJapaStore((s) => s.initialize);
   const flushPendingWrites = useJapaStore((s) => s.flushPendingWrites);
   const refreshTodayDate = useJapaStore((s) => s.refreshTodayDate);
@@ -97,6 +99,7 @@ export default function RootLayout() {
             options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
           />
         </Stack>
+        <BiometricLockGate enabled={biometricLockEnabled} />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
