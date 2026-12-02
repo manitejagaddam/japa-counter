@@ -3,10 +3,10 @@ import { LanguageCode } from '@/types/japa';
 export interface MantraPreset {
   id: string;
   category: 'mantra' | 'shloka';
-  names: Record<LanguageCode, string>;
-  scripts: Record<LanguageCode, string>;
+  names: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
+  scripts: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
   transliteration: string;
-  meanings: Record<LanguageCode, string>;
+  meanings: Partial<Record<LanguageCode, string>> & { en: string; hi: string; te: string };
   color: string;
   icon: string;
   defaultBeads: number;
@@ -23,7 +23,7 @@ export function getLocalizedPreset(
 } {
   return {
     name: preset.names[lang] ?? preset.names.en,
-    mantraText: preset.scripts[lang] ?? preset.scripts.hi,
+    mantraText: preset.scripts[lang] ?? preset.scripts.hi ?? preset.scripts.en,
     transliteration: preset.transliteration,
     meaning: preset.meanings[lang] ?? preset.meanings.en,
   };

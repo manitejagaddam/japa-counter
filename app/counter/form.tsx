@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
@@ -58,6 +59,12 @@ export default function CounterFormScreen() {
   const [soundEnabled, setSoundEnabled] = useState(existing?.soundEnabled ?? true);
   const [bellOnCompletion, setBellOnCompletion] = useState(existing?.bellOnCompletion ?? true);
   const [stepSizeText, setStepSizeText] = useState(String(existing?.stepSize ?? 1));
+  const [pacingText, setPacingText] = useState(
+    existing?.pacingIntervalSec ? String(existing.pacingIntervalSec) : ''
+  );
+  const [referenceAudioUri, setReferenceAudioUri] = useState<string | null>(
+    existing?.referenceAudioUri ?? null
+  );
   const [stopAtTarget, setStopAtTarget] = useState(existing?.stopAtTarget ?? false);
   const [pauseOnCompletion, setPauseOnCompletion] = useState(
     existing?.pauseOnCompletion ?? false
@@ -78,6 +85,7 @@ export default function CounterFormScreen() {
   const parsedTotal = Math.max(0, parseInt(totalCountText, 10) || 0);
   const parsedGoal = dailyGoalText.trim() ? Math.max(1, parseInt(dailyGoalText, 10) || 1) : null;
   const parsedStep = Math.max(1, parseInt(stepSizeText, 10) || 1);
+  const parsedPacing = pacingText.trim() ? Math.max(1, parseInt(pacingText, 10) || 1) : null;
 
   const previewCounter: Counter = useMemo(
     () => ({
@@ -106,10 +114,20 @@ export default function CounterFormScreen() {
       reminderTime,
       reminderMessage,
       notificationId: null,
+      pacingIntervalSec: parsedPacing,
+      referenceAudioUri,
+      sankalpaTargetCount: existing?.sankalpaTargetCount ?? null,
+      sankalpaEndDate: existing?.sankalpaEndDate ?? null,
+      notes: existing?.notes ?? '',
+      namavaliMode: existing?.namavaliMode ?? false,
     }),
     [
       existing?.id,
       existing?.pinned,
+      existing?.sankalpaTargetCount,
+      existing?.sankalpaEndDate,
+      existing?.notes,
+      existing?.namavaliMode,
       name,
       mantraText,
       transliteration,
@@ -123,6 +141,8 @@ export default function CounterFormScreen() {
       soundEnabled,
       bellOnCompletion,
       parsedStep,
+      parsedPacing,
+      referenceAudioUri,
       stopAtTarget,
       pauseOnCompletion,
       reminderEnabled,
@@ -131,6 +151,21 @@ export default function CounterFormScreen() {
       t,
     ]
   );
+
+  const pickReferenceAudio = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: 'audio/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (!res.canceled && res.assets && res.assets[0]) {
+        setReferenceAudioUri(res.assets[0].uri);
+      }
+    } catch {
+      // User cancelled or unsupported
+    }
+  };
 
   const applyPreset = (preset: MantraPreset) => {
     const localized = getLocalizedPreset(preset, libraryLang);
@@ -198,6 +233,8 @@ export default function CounterFormScreen() {
         reminderEnabled,
         reminderTime,
         reminderMessage,
+        pacingIntervalSec: parsedPacing,
+        referenceAudioUri,
       };
 
       if (isEditing && existing) {
@@ -543,6 +580,44 @@ export default function CounterFormScreen() {
                   { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
                 ]}
               />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('pacing_label')}
+              </Text>
+              <TextInput
+                value={pacingText}
+                onChangeText={setPacingText}
+                keyboardType="number-pad"
+                placeholder={t('pacing_placeholder')}
+                placeholderTextColor={palette.textMuted}
+                style={[
+                  styles.smallNumInput,
+                  { width: 92, color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                ]}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                {t('ref_audio_label')}
+              </Text>
+              <View style={styles.audioPickRow}>
+                <Pressable
+                  onPress={() => void pickReferenceAudio()}
+                  style={[styles.timeChip, { backgroundColor: `${color}1F` }]}>
+                  <Ionicons name="musical-notes-outline" size={16} color={color} />
+                  <Text style={[styles.timeChipText, { color }]}>
+                    {t('ref_audio_pick')}
+                  </Text>
+                </Pressable>
+                {referenceAudioUri ? (
+                  <Pressable onPress={() => setReferenceAudioUri(null)}>
+                    <Ionicons name="trash-outline" size={18} color={palette.danger} />
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           </View>
 
@@ -930,6 +1005,11 @@ const styles = StyleSheet.create({
   timeChipText: {
     fontSize: 14,
     fontWeight: '700',
+  },
+  audioPickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   libraryControls: {
     paddingHorizontal: 16,

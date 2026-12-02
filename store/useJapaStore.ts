@@ -493,6 +493,18 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         reminderTime: input.reminderTime ?? '07:00',
         reminderMessage: input.reminderMessage?.trim() || null,
         notificationId: null,
+        pacingIntervalSec:
+          input.pacingIntervalSec && input.pacingIntervalSec >= 1
+            ? Math.floor(input.pacingIntervalSec)
+            : null,
+        referenceAudioUri: input.referenceAudioUri ?? null,
+        sankalpaTargetCount:
+          input.sankalpaTargetCount && input.sankalpaTargetCount >= 1
+            ? Math.floor(input.sankalpaTargetCount)
+            : null,
+        sankalpaEndDate: input.sankalpaEndDate?.trim() || null,
+        notes: input.notes?.trim() ?? '',
+        namavaliMode: Boolean(input.namavaliMode),
       };
 
       if (counter.reminderEnabled) {
@@ -558,6 +570,29 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
           patch.reminderMessage !== undefined
             ? patch.reminderMessage?.trim() || null
             : existing.reminderMessage,
+        pacingIntervalSec:
+          patch.pacingIntervalSec !== undefined
+            ? patch.pacingIntervalSec && patch.pacingIntervalSec >= 1
+              ? Math.floor(patch.pacingIntervalSec)
+              : null
+            : existing.pacingIntervalSec,
+        referenceAudioUri:
+          patch.referenceAudioUri !== undefined
+            ? patch.referenceAudioUri
+            : existing.referenceAudioUri,
+        sankalpaTargetCount:
+          patch.sankalpaTargetCount !== undefined
+            ? patch.sankalpaTargetCount && patch.sankalpaTargetCount >= 1
+              ? Math.floor(patch.sankalpaTargetCount)
+              : null
+            : existing.sankalpaTargetCount,
+        sankalpaEndDate:
+          patch.sankalpaEndDate !== undefined
+            ? patch.sankalpaEndDate?.trim() || null
+            : existing.sankalpaEndDate,
+        notes: patch.notes !== undefined ? patch.notes.trim() : existing.notes,
+        namavaliMode:
+          patch.namavaliMode !== undefined ? patch.namavaliMode : existing.namavaliMode,
         updatedAt: new Date().toISOString(),
       };
 

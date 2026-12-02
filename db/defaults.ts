@@ -18,6 +18,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keepScreenAwake: false,
   visualMode: 'mala',
   tapAreaRatio: 0.66,
+  beadStyle: 'classic',
+  droneSound: 'none',
+  droneVolume: 0.35,
+  autoBackupEnabled: true,
+  lastAutoBackupDate: null,
+  biometricLockEnabled: false,
+  volumeButtonCounting: true,
 };
 
 export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings {
@@ -60,6 +67,18 @@ export function sanitizeCounter(c: Partial<Counter> & Pick<Counter, 'id' | 'name
     reminderTime: c.reminderTime ?? null,
     reminderMessage: c.reminderMessage ?? null,
     notificationId: c.notificationId ?? null,
+    pacingIntervalSec:
+      typeof c.pacingIntervalSec === 'number' && c.pacingIntervalSec >= 1
+        ? Math.floor(c.pacingIntervalSec)
+        : null,
+    referenceAudioUri: c.referenceAudioUri ?? null,
+    sankalpaTargetCount:
+      typeof c.sankalpaTargetCount === 'number' && c.sankalpaTargetCount >= 1
+        ? Math.floor(c.sankalpaTargetCount)
+        : null,
+    sankalpaEndDate: c.sankalpaEndDate ?? null,
+    notes: c.notes ?? '',
+    namavaliMode: Boolean(c.namavaliMode),
   };
 }
 
@@ -92,6 +111,12 @@ export function createSeedCounters(): Counter[] {
       reminderTime: '07:00',
       reminderMessage: null,
       notificationId: null,
+      pacingIntervalSec: null,
+      referenceAudioUri: null,
+      sankalpaTargetCount: null,
+      sankalpaEndDate: null,
+      notes: '',
+      namavaliMode: false,
     },
     {
       id: 'seed-gayatri-mantra',
@@ -121,6 +146,12 @@ export function createSeedCounters(): Counter[] {
       reminderTime: '06:30',
       reminderMessage: null,
       notificationId: null,
+      pacingIntervalSec: null,
+      referenceAudioUri: null,
+      sankalpaTargetCount: null,
+      sankalpaEndDate: null,
+      notes: '',
+      namavaliMode: false,
     },
     {
       id: 'seed-hare-krishna',
@@ -149,6 +180,12 @@ export function createSeedCounters(): Counter[] {
       reminderTime: '19:00',
       reminderMessage: null,
       notificationId: null,
+      pacingIntervalSec: null,
+      referenceAudioUri: null,
+      sankalpaTargetCount: null,
+      sankalpaEndDate: null,
+      notes: '',
+      namavaliMode: false,
     },
   ];
 }

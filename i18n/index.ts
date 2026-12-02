@@ -3,7 +3,7 @@ import { en, TranslationKey } from './en';
 import { hi } from './hi';
 import { te } from './te';
 
-const dictionaries: Record<LanguageCode, Record<TranslationKey, string>> = {
+const dictionaries: Partial<Record<LanguageCode, Record<TranslationKey, string>>> = {
   en,
   hi,
   te,

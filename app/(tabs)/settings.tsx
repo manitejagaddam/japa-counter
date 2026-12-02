@@ -17,10 +17,21 @@ import { ACCENT_COLORS } from '@/constants/themes';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
-import { HapticIntensity, LanguageCode, SoundChoice, ThemeMode } from '@/types/japa';
+import {
+  DroneChoice,
+  HapticIntensity,
+  LanguageCode,
+  SoundChoice,
+  ThemeMode,
+} from '@/types/japa';
 import { exportBackupToShareSheet, pickAndParseBackup } from '@/utils/backup';
 import { formatReminderTime } from '@/utils/date';
-import { playSoundInstant, triggerTapHaptic } from '@/utils/feedback';
+import {
+  playSoundInstant,
+  startDroneLoop,
+  stopDroneLoop,
+  triggerTapHaptic,
+} from '@/utils/feedback';
 
 export default function SettingsScreen() {
   const palette = useThemePalette();
@@ -85,7 +96,16 @@ export default function SettingsScreen() {
     { id: 'bell', label: t('sound_bell') },
     { id: 'bowl', label: t('sound_bowl') },
     { id: 'click', label: t('sound_click') },
+    { id: 'ghanta', label: t('sound_ghanta') },
+    { id: 'rudraksha', label: t('sound_rudraksha') },
+    { id: 'shankha', label: t('sound_shankha') },
     { id: 'none', label: t('sound_none') },
+  ];
+
+  const droneOptions: { id: DroneChoice; label: string }[] = [
+    { id: 'none', label: t('drone_none') },
+    { id: 'tanpura', label: t('drone_tanpura') },
+    { id: 'om', label: t('drone_om') },
   ];
 
   const hapticOptions: { id: HapticIntensity; label: string }[] = [
@@ -243,6 +263,40 @@ export default function SettingsScreen() {
                   onPress={() => {
                     void updateSettings({ completionSound: opt.id });
                     playSoundInstant(opt.id);
+                  }}
+                  style={[
+                    styles.chip,
+                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.chipText,
+                      { color: selected ? '#FFFFFF' : palette.text },
+                    ]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+            {t('drone_label')}
+          </Text>
+          <View style={styles.chipRow}>
+            {droneOptions.map((opt) => {
+              const selected = settings.droneSound === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => {
+                    void updateSettings({ droneSound: opt.id });
+                    if (opt.id === 'none') {
+                      stopDroneLoop();
+                    } else {
+                      startDroneLoop(opt.id, settings.droneVolume);
+                      setTimeout(() => stopDroneLoop(), 1800);
+                    }
                   }}
                   style={[
                     styles.chip,

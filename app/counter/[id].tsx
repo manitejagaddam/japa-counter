@@ -35,9 +35,14 @@ import { calculateCountsPerMinute, deriveProgress } from '@/utils/counting';
 import { formatDuration } from '@/utils/date';
 import {
   playSoundInstant,
+  startDroneLoop,
+  stopDroneLoop,
+  stopReferenceAudio,
+  toggleReferenceAudio,
   triggerMalaCompleteHaptic,
   triggerMilestoneHaptic,
   triggerTapHaptic,
+  updateDroneVolume,
 } from '@/utils/feedback';
 
 const STEP_PRESETS = [1, 2, 3, 5, 11];
@@ -125,6 +130,7 @@ export default function CountingScreen() {
   const unlockIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [displaySheetOpen, setDisplaySheetOpen] = useState(false);
+  const [refPlaying, setRefPlaying] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualValue, setManualValue] = useState('');
   const [stepModalOpen, setStepModalOpen] = useState(false);
@@ -173,10 +179,45 @@ export default function CountingScreen() {
     };
   }, [settings.keepScreenAwake]);
 
-  // Flush pending SQLite count writes on unmount
+  // Background Tanpura / Om Drone loop synchronization
+  useEffect(() => {
+    if (settings.droneSound !== 'none') {
+      startDroneLoop(settings.droneSound, settings.droneVolume);
+    } else {
+      stopDroneLoop();
+    }
+    return () => {
+      stopDroneLoop();
+    };
+  }, [settings.droneSound, settings.droneVolume]);
+
+  // Guided tempo pacing chime while actively chanting
+  useEffect(() => {
+    const intervalSec = counter?.pacingIntervalSec;
+    if (!intervalSec || intervalSec < 1 || lockMode || isPausedAtMala) return;
+    const timer = setInterval(() => {
+      if (counter?.soundEnabled && settings.tapSound !== 'none') {
+        playSoundInstant(settings.tapSound);
+      } else if (counter?.hapticsEnabled) {
+        triggerTapHaptic('light');
+      }
+    }, intervalSec * 1000);
+    return () => clearInterval(timer);
+  }, [
+    counter?.pacingIntervalSec,
+    counter?.soundEnabled,
+    counter?.hapticsEnabled,
+    settings.tapSound,
+    lockMode,
+    isPausedAtMala,
+  ]);
+
+  // Flush pending SQLite count writes and release audio on unmount
   useEffect(() => {
     return () => {
       void flushPendingWrites();
+      stopDroneLoop();
+      stopReferenceAudio();
       if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
       if (unlockIntervalRef.current) clearInterval(unlockIntervalRef.current);
     };
@@ -459,6 +500,27 @@ export default function CountingScreen() {
             <Text style={[styles.meaning, { color: palette.textSecondary }]}>
               {counter.meaning}
             </Text>
+          ) : null}
+
+          {counter.referenceAudioUri ? (
+            <Pressable
+              onPress={() => {
+                const playing = toggleReferenceAudio(counter.referenceAudioUri!);
+                setRefPlaying(playing);
+              }}
+              style={[
+                styles.refAudioPill,
+                { backgroundColor: `${counterColor}1A`, borderColor: `${counterColor}40` },
+              ]}>
+              <Ionicons
+                name={refPlaying ? 'pause' : 'volume-medium'}
+                size={15}
+                color={counterColor}
+              />
+              <Text style={[styles.refAudioText, { color: counterColor }]}>
+                {refPlaying ? t('ref_audio_stop') : t('ref_audio_play')}
+              </Text>
+            </Pressable>
           ) : null}
         </ScrollView>
       </View>
@@ -890,6 +952,63 @@ export default function CountingScreen() {
               />
             </View>
 
+            {/* Background Drone */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                {t('drone_label')}
+              </Text>
+              <View style={styles.segmented}>
+                {(['none', 'tanpura', 'om'] as const).map((d) => {
+                  const active = settings.droneSound === d;
+                  return (
+                    <Pressable
+                      key={d}
+                      onPress={() => void updateSettings({ droneSound: d })}
+                      style={[
+                        styles.segBtn,
+                        { backgroundColor: active ? counterColor : palette.surfaceMuted },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {t(`drone_${d}`)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {settings.droneSound !== 'none' ? (
+              <View style={styles.sheetRow}>
+                <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                  {t('drone_volume')} ({Math.round(settings.droneVolume * 100)}%)
+                </Text>
+                <View style={styles.segmented}>
+                  <Pressable
+                    onPress={() => {
+                      const next = Math.max(0.1, Number((settings.droneVolume - 0.15).toFixed(2)));
+                      updateDroneVolume(next);
+                      void updateSettings({ droneVolume: next });
+                    }}
+                    style={[styles.segBtn, { backgroundColor: palette.surfaceMuted }]}>
+                    <Text style={[styles.segText, { color: palette.text }]}>-</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      const next = Math.min(1, Number((settings.droneVolume + 0.15).toFixed(2)));
+                      updateDroneVolume(next);
+                      void updateSettings({ droneVolume: next });
+                    }}
+                    style={[styles.segBtn, { backgroundColor: palette.surfaceMuted }]}>
+                    <Text style={[styles.segText, { color: palette.text }]}>+</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+
             {/* Tap Area Height */}
             <View style={styles.sheetRow}>
               <Text style={[styles.sheetLabel, { color: palette.text }]}>
@@ -1252,6 +1371,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
     maxWidth: 340,
+  },
+  refAudioPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  refAudioText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   lowerZone: {
     paddingHorizontal: 16,

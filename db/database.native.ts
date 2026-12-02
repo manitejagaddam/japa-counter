@@ -1,7 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { AppSettings, BackupPayload, Counter, DailyLog } from '@/types/japa';
 import { normalizeBeadsPerMala, normalizeStepSize } from '@/utils/counting';
-import { createSeedCounters, DEFAULT_SETTINGS, sanitizeSettings } from './defaults';
+import { createSeedCounters, DEFAULT_SETTINGS, sanitizeCounter, sanitizeSettings } from './defaults';
 
 export { DEFAULT_SETTINGS };
 
@@ -50,7 +50,13 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       reminder_enabled INTEGER NOT NULL DEFAULT 0,
       reminder_time TEXT,
       reminder_message TEXT,
-      notification_id TEXT
+      notification_id TEXT,
+      pacing_interval_sec INTEGER,
+      reference_audio_uri TEXT,
+      sankalpa_target_count INTEGER,
+      sankalpa_end_date TEXT,
+      notes TEXT NOT NULL DEFAULT '',
+      namavali_mode INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS daily_logs (
@@ -68,6 +74,8 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `);
 
+  await ensureCounterColumns(db);
+
   const seededRow = await db.getFirstAsync<{ value: string }>(
     'SELECT value FROM app_settings WHERE key = ?',
     ['seeded_v1']
@@ -79,6 +87,24 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       'INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)',
       ['seeded_v1', 'true']
     );
+  }
+}
+
+async function ensureCounterColumns(db: SQLite.SQLiteDatabase): Promise<void> {
+  const cols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(counters)');
+  const existing = new Set(cols.map((c) => c.name));
+  const migrations: [string, string][] = [
+    ['pacing_interval_sec', 'INTEGER'],
+    ['reference_audio_uri', 'TEXT'],
+    ['sankalpa_target_count', 'INTEGER'],
+    ['sankalpa_end_date', 'TEXT'],
+    ['notes', "TEXT NOT NULL DEFAULT ''"],
+    ['namavali_mode', 'INTEGER NOT NULL DEFAULT 0'],
+  ];
+  for (const [col, def] of migrations) {
+    if (!existing.has(col)) {
+      await db.execAsync(`ALTER TABLE counters ADD COLUMN ${col} ${def};`);
+    }
   }
 }
 
@@ -115,6 +141,12 @@ interface CounterRow {
   reminder_time: string | null;
   reminder_message: string | null;
   notification_id: string | null;
+  pacing_interval_sec?: number | null;
+  reference_audio_uri?: string | null;
+  sankalpa_target_count?: number | null;
+  sankalpa_end_date?: string | null;
+  notes?: string | null;
+  namavali_mode?: number | null;
 }
 
 function mapRowToCounter(row: CounterRow): Counter {
@@ -144,10 +176,19 @@ function mapRowToCounter(row: CounterRow): Counter {
     reminderTime: row.reminder_time,
     reminderMessage: row.reminder_message,
     notificationId: row.notification_id,
+    pacingIntervalSec: row.pacing_interval_sec ?? null,
+    referenceAudioUri: row.reference_audio_uri ?? null,
+    sankalpaTargetCount: row.sankalpa_target_count ?? null,
+    sankalpaEndDate: row.sankalpa_end_date ?? null,
+    notes: row.notes ?? '',
+    namavaliMode: row.namavali_mode === 1,
   };
 }
 
-async function insertCounterRow(db: SQLite.SQLiteDatabase, c: Counter): Promise<void> {
+async function insertCounterRow(
+  db: Pick<SQLite.SQLiteDatabase, 'runAsync'>,
+  c: Counter
+): Promise<void> {
   await db.runAsync(
     `INSERT OR REPLACE INTO counters (
       id, name, mantra_text, transliteration, meaning,
@@ -155,8 +196,10 @@ async function insertCounterRow(db: SQLite.SQLiteDatabase, c: Counter): Promise<
       pinned, archived, sort_order, created_at, updated_at,
       haptics_enabled, sound_enabled, bell_on_completion, step_size,
       stop_at_target, pause_on_completion, reminder_enabled,
-      reminder_time, reminder_message, notification_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      reminder_time, reminder_message, notification_id,
+      pacing_interval_sec, reference_audio_uri, sankalpa_target_count,
+      sankalpa_end_date, notes, namavali_mode
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       c.id,
       c.name,
@@ -183,6 +226,12 @@ async function insertCounterRow(db: SQLite.SQLiteDatabase, c: Counter): Promise<
       c.reminderTime,
       c.reminderMessage,
       c.notificationId,
+      c.pacingIntervalSec,
+      c.referenceAudioUri,
+      c.sankalpaTargetCount,
+      c.sankalpaEndDate,
+      c.notes,
+      c.namavaliMode ? 1 : 0,
     ]
   );
 }
@@ -304,43 +353,7 @@ export async function importBackupPayload(payload: BackupPayload): Promise<void>
     await txn.runAsync('DELETE FROM counters');
 
     for (const c of payload.counters) {
-      await txn.runAsync(
-        `INSERT OR REPLACE INTO counters (
-          id, name, mantra_text, transliteration, meaning,
-          beads_per_mala, total_count, daily_goal_malas, color, icon,
-          pinned, archived, sort_order, created_at, updated_at,
-          haptics_enabled, sound_enabled, bell_on_completion, step_size,
-          stop_at_target, pause_on_completion, reminder_enabled,
-          reminder_time, reminder_message, notification_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          c.id,
-          c.name,
-          c.mantraText ?? '',
-          c.transliteration ?? '',
-          c.meaning ?? '',
-          normalizeBeadsPerMala(c.beadsPerMala),
-          Math.max(0, Math.floor(c.totalCount ?? 0)),
-          c.dailyGoalMalas ?? null,
-          c.color ?? '#C26D27',
-          c.icon ?? 'om',
-          c.pinned ? 1 : 0,
-          c.archived ? 1 : 0,
-          c.sortOrder ?? 0,
-          c.createdAt ?? new Date().toISOString(),
-          c.updatedAt ?? new Date().toISOString(),
-          c.hapticsEnabled !== false ? 1 : 0,
-          c.soundEnabled !== false ? 1 : 0,
-          c.bellOnCompletion !== false ? 1 : 0,
-          normalizeStepSize(c.stepSize ?? 1),
-          c.stopAtTarget ? 1 : 0,
-          c.pauseOnCompletion ? 1 : 0,
-          c.reminderEnabled ? 1 : 0,
-          c.reminderTime ?? null,
-          c.reminderMessage ?? null,
-          null,
-        ]
-      );
+      await insertCounterRow(txn, sanitizeCounter({ ...c, notificationId: null }));
     }
 
     for (const log of payload.dailyLogs) {
