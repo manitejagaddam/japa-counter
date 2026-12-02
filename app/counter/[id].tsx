@@ -246,9 +246,28 @@ export default function CountingScreen() {
     return deriveProgress(counter.totalCount, counter.beadsPerMala);
   }, [counter]);
 
+  const mantraLineCount = counter?.mantraText
+    ? Math.max(1, counter.mantraText.split('\n').filter((l) => l.trim()).length)
+    : 1;
+
+  const isMultiLineMantra = !counter?.namavaliMode && mantraLineCount >= 3;
+
+  const mantraDisplayFontSize =
+    !counter?.namavaliMode && mantraLineCount >= 5
+      ? Math.min(settings.mantraFontSize, 17)
+      : isMultiLineMantra
+        ? Math.min(settings.mantraFontSize, 20)
+        : settings.mantraFontSize;
+
+  const defaultTapRatio = isMultiLineMantra ? 0.58 : 0.66;
+  const userRatio =
+    settings.tapAreaRatio === 0.66 && isMultiLineMantra
+      ? 0.58
+      : (settings.tapAreaRatio ?? defaultTapRatio);
+
   const activeTapRatio = Math.min(
     0.8,
-    Math.max(0.48, liveTapRatio ?? settings.tapAreaRatio ?? 0.66)
+    Math.max(0.42, liveTapRatio ?? userRatio)
   );
 
   const ringSize = useMemo(() => {
@@ -266,17 +285,17 @@ export default function CountingScreen() {
     .runOnJS(true)
     .activeOffsetY([-6, 6])
     .onStart(() => {
-      dragStartRatio.set(liveTapRatio ?? settings.tapAreaRatio ?? 0.66);
+      dragStartRatio.set(liveTapRatio ?? userRatio);
     })
     .onUpdate((e) => {
       const usableHeight = Math.max(320, height - 140);
       const next = dragStartRatio.get() - e.translationY / usableHeight;
-      setLiveTapRatio(Math.min(0.8, Math.max(0.48, Number(next.toFixed(3)))));
+      setLiveTapRatio(Math.min(0.8, Math.max(0.42, Number(next.toFixed(3)))));
     })
     .onEnd((e) => {
       const usableHeight = Math.max(320, height - 140);
       const next = dragStartRatio.get() - e.translationY / usableHeight;
-      const clamped = Math.min(0.8, Math.max(0.48, Number(next.toFixed(2))));
+      const clamped = Math.min(0.8, Math.max(0.42, Number(next.toFixed(2))));
       setLiveTapRatio(null);
       void updateSettings({ tapAreaRatio: clamped });
     });
@@ -488,9 +507,22 @@ export default function CountingScreen() {
       )}
 
       {/* Upper: Prominent Mantra Display */}
-      <View style={[styles.mantraSection, { flex: Math.max(0.2, 1 - activeTapRatio) }]}>
+      <View
+        style={[
+          styles.mantraSection,
+          {
+            flex: Math.max(0.22, 1 - activeTapRatio),
+            borderBottomColor: !fullScreen ? `${palette.border}88` : 'transparent',
+          },
+        ]}>
         <ScrollView
-          contentContainerStyle={styles.mantraScroll}
+          nestedScrollEnabled
+          contentContainerStyle={[
+            styles.mantraScroll,
+            (isMultiLineMantra || (settings.showMeaning && Boolean(counter.meaning))) && {
+              justifyContent: 'flex-start',
+            },
+          ]}
           showsVerticalScrollIndicator={false}>
           {counter.mantraText ? (
             counter.namavaliMode ? (
@@ -555,8 +587,10 @@ export default function CountingScreen() {
                   {
                     color: palette.text,
                     fontFamily: getScriptFontFamily(counter.mantraText, 'serif'),
-                    fontSize: settings.mantraFontSize,
-                    lineHeight: Math.round(settings.mantraFontSize * 1.42),
+                    fontSize: mantraDisplayFontSize,
+                    lineHeight: Math.round(
+                      mantraDisplayFontSize * (isMultiLineMantra ? 1.32 : 1.42)
+                    ),
                   },
                 ]}>
                 {counter.mantraText}
@@ -693,20 +727,6 @@ export default function CountingScreen() {
                 borderColor: `${counterColor}2E`,
               },
             ]}>
-            {/* Ambient subtle halo */}
-            <View
-              pointerEvents="none"
-              style={[
-                styles.ambientHalo,
-                {
-                  width: ringSize * 0.88,
-                  height: ringSize * 0.88,
-                  borderRadius: (ringSize * 0.88) / 2,
-                  backgroundColor: `${counterColor}0B`,
-                  borderColor: `${counterColor}1A`,
-                },
-              ]}
-            />
           {/* Subtle mala completion banner */}
           {malaBannerCount !== null ? (
             <View
@@ -721,7 +741,24 @@ export default function CountingScreen() {
             </View>
           ) : null}
 
-          <View style={styles.visualContainer}>
+          <View style={[styles.visualContainer, { width: ringSize, height: ringSize }]}>
+            {/* Concentric Ambient Halo (strictly locked to visualContainer center) */}
+            <View
+              pointerEvents="none"
+              style={[
+                styles.ambientHalo,
+                {
+                  width: Math.round(ringSize * 0.74),
+                  height: Math.round(ringSize * 0.74),
+                  borderRadius: Math.round(ringSize * 0.74) / 2,
+                  top: (ringSize - Math.round(ringSize * 0.74)) / 2,
+                  left: (ringSize - Math.round(ringSize * 0.74)) / 2,
+                  backgroundColor: `${counterColor}0C`,
+                  borderColor: `${counterColor}20`,
+                },
+              ]}
+            />
+
             {/* Mala Completion Aura */}
             <Animated.View
               pointerEvents="none"
@@ -731,6 +768,8 @@ export default function CountingScreen() {
                   width: ringSize,
                   height: ringSize,
                   borderRadius: ringSize / 2,
+                  top: 0,
+                  left: 0,
                   borderColor: counterColor,
                 },
                 auraAnimStyle,
@@ -743,9 +782,11 @@ export default function CountingScreen() {
               style={[
                 styles.rippleCircle,
                 {
-                  width: ringSize * 0.78,
-                  height: ringSize * 0.78,
-                  borderRadius: (ringSize * 0.78) / 2,
+                  width: Math.round(ringSize * 0.76),
+                  height: Math.round(ringSize * 0.76),
+                  borderRadius: Math.round(ringSize * 0.76) / 2,
+                  top: (ringSize - Math.round(ringSize * 0.76)) / 2,
+                  left: (ringSize - Math.round(ringSize * 0.76)) / 2,
                   backgroundColor: counterColor,
                 },
                 rippleAnimStyle,
@@ -1606,13 +1647,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   mantraSection: {
-    paddingHorizontal: 22,
-    justifyContent: 'center',
+    paddingHorizontal: 18,
+    overflow: 'hidden',
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   heightHandleWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 7,
+    paddingVertical: 8,
   },
   heightHandleBar: {
     width: 44,
@@ -1623,8 +1665,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 8,
-    gap: 8,
+    paddingTop: 6,
+    paddingBottom: 12,
+    gap: 6,
   },
   mantraText: {
     fontFamily: Platform.select({
@@ -1817,6 +1860,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   visualContainer: {
+    position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
   },
