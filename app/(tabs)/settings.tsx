@@ -477,6 +477,33 @@ export default function SettingsScreen() {
           </View>
         ) : null}
 
+        {Platform.OS === 'android' && (
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}>
+            <View style={[styles.switchRow, { borderTopWidth: 0, paddingTop: 0 }]}>
+              <View style={styles.switchLeft}>
+                <Text style={[styles.switchTitle, { color: palette.text }]}>
+                  {t('volume_button_label')}
+                </Text>
+                <Text style={[styles.switchHint, { color: palette.textSecondary }]}>
+                  {t('volume_button_hint')}
+                </Text>
+              </View>
+              <Switch
+                value={settings.volumeButtonCounting}
+                onValueChange={(val) =>
+                  void updateSettings({ volumeButtonCounting: val })
+                }
+                trackColor={{ false: palette.border, true: palette.accent }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          </View>
+        )}
+
         {/* Backup & Data */}
         <View
           style={[

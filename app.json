@@ -56,7 +56,8 @@
           "enableBackgroundRecording": false
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "./plugins/withVolumeButtonCounting"
     ],
     "experiments": {
       "typedRoutes": true

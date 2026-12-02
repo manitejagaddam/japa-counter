@@ -37,6 +37,13 @@ This document records the build log, installed addons/packages, important implem
    - Added full Telugu (`te`) translations in `i18n/te.ts` and registered `te` in Settings (`English`, `हिन्दी (Hindi)`, `తెలుగు (Telugu)`).
    - Installed `@expo-google-fonts/noto-sans-telugu` & `@expo-google-fonts/noto-serif-telugu` and loaded them in `app/_layout.tsx` with automatic script detection in `getScriptFontFamily()`.
    - Expanded `constants/mantras.ts` to 20 mantras & shlokas (including Venkateswara, Ganesha, Guru Brahma, Asato Ma, Sarve Bhavantu Sukhinah, Hanuman, Devi, Sahana Vavatu, Tvameva Mata) with Telugu, Devanagari, and English scripts + localized meanings, plus a language switcher and search inside the library modal.
+9. **Add-Ons Implementation (`addons.md`, ending with Add-on #1)**
+   - **Audio, Pacing & Reference Clips**: Generated 5 offline WAVs (`ghanta.wav`, `rudraksha.wav`, `shankha.wav`, `tanpura.wav`, `om_drone.wav`), added Tanpura / Om continuous drone loop with volume slider in Settings, per-counter guided pacing chimes (`pacingIntervalSec`), and per-counter reference pronunciation clip (`referenceAudioUri`) via `expo-document-picker` + `expo-audio`.
+   - **Bead Material Themes**: Added SVG material gradients/textures in `MalaBeadsVisual.tsx` (`classic`, `rudraksha`, `tulsi`, `sphatik`, `lotus`).
+   - **Sankalpa, Notes & 108 Namavali**: Added multi-day Sankalpa target & deadline tracking (`sankalpaTargetCount`, `sankalpaEndDate`) with Stats progress card, custom Mantra Notes / Phalashruti drawer, and 108 Ashtottara Namavali line-by-line chanting mode (`namavaliMode` + `constants/mantras.ts` built-in 108-name sets + custom lines).
+   - **Regional Languages**: Added Tamil (`i18n/ta.ts`), Kannada (`i18n/kn.ts`), and Malayalam (`i18n/ml.ts`) dictionaries, Noto font subsets in `app/_layout.tsx` & `getScriptFontFamily()`, plus multilingual Mantra Library scripts.
+   - **Auto-Backup, CSV Export & Biometric App Lock**: Added daily JSON auto-backup to `Paths.document/backups` (retaining last 7 snapshots), CSV daily log export (`exportCsvLogsToShareSheet`), and optional native `expo-local-authentication` App Lock (`components/BiometricLockGate.tsx`, `utils/biometrics*.ts`).
+   - **Lastly — Android Hardware Volume & Media Key Counting**: Created Expo Config Plugin `plugins/withVolumeButtonCounting.js` (registered in `app.json`) generating Kotlin `JapaKeyEventModule.kt` / `JapaKeyEventPackage.kt` and hooking `MainActivity.kt` `dispatchKeyEvent` (`KEYCODE_VOLUME_UP`, `KEYCODE_VOLUME_DOWN`, `KEYCODE_HEADSETHOOK`, `KEYCODE_MEDIA_PLAY_PAUSE`), wired via `utils/volumeButtons.ts` into `app/counter/[id].tsx` (active even in Pocket Lock Mode) and toggled in `app/(tabs)/settings.tsx`.
 
 ---
 
@@ -56,6 +63,8 @@ This document records the build log, installed addons/packages, important implem
 - `expo-updates` — OTA JavaScript/asset updates for EAS Workflows (`type: update`)
 - `@expo-google-fonts/noto-sans-devanagari` & `@expo-google-fonts/noto-serif-devanagari` — crisp Devanagari mantra typography
 - `@expo-google-fonts/noto-sans-telugu` & `@expo-google-fonts/noto-serif-telugu` — crisp Telugu mantra & shloka typography
+- `@expo-google-fonts/noto-sans-tamil`, `@expo-google-fonts/noto-sans-kannada`, `@expo-google-fonts/noto-sans-malayalam` — Tamil, Kannada, and Malayalam script typography
+- `expo-local-authentication` — biometric (fingerprint / Face ID) and device PIN app lock (`BiometricLockGate.tsx`)
 
 ### Dev & Quality Addons
 - `jest` (`^30.5.2`), `ts-jest` (`^29.4.15`), `@types/jest` (`^30.0.0`)
@@ -65,8 +74,10 @@ This document records the build log, installed addons/packages, important implem
 
 ## 3. Things To Notice (Important Notes)
 
-1. **Android Hardware Volume Button Counting (`TODO`)**:
-   - Marked explicitly with a `TODO` in `app/counter/[id].tsx`. Expo Managed Workflow / Expo Go cannot intercept physical Android `KEYCODE_VOLUME_UP` / `KEYCODE_VOLUME_DOWN` without a native module or custom Dev Client (e.g., `react-native-keyevent` or a custom Expo config plugin modifying Android `MainActivity.kt`).
+1. **Android Hardware Volume Button & Media Key Counting (`plugins/withVolumeButtonCounting.js`)**:
+   - Implemented via a local Expo Config Plugin generating `JapaKeyEventModule.kt` & `JapaKeyEventPackage.kt` and hooking `MainActivity.kt` `dispatchKeyEvent` (verified with `expo prebuild --platform android`). Intercepts Volume Up/Down and Headset/Media Play-Pause keys on Android **EAS / Dev Client / APK / AAB** builds (including while Pocket Lock Mode is active), and safely acts as a no-op in Expo Go and Web.
+2. **Remaining Native-Only Extensions in `addons.md`**:
+   - Add-on #3 (Proximity Sensor), #13 (Home Screen Widget — AppWidget/WidgetKit), and #14 (Android Quick Settings `TileService`) remain documented as future native targets since they require native device testing / OS widget extensions outside JS/Metro.
 2. **`expo-audio` Migration Completed**:
    - Replaced `expo-av` with `expo-audio` in `utils/feedback.ts` (`createAudioPlayer`, `seekTo(0)`, `play()`) to eliminate SDK deprecation warnings and support web + mobile consistently.
 3. **Modern `expo-file-system` API**:
@@ -92,7 +103,7 @@ This document records the build log, installed addons/packages, important implem
 
 ## 5. Required Files Inventory
 
-- **Config & Build**: `app.json`, `package.json`, `tsconfig.json`, `eas.json`, `jest.config.js`, `eslint.config.js`, `.gitignore`, `.eas/workflows/deploy.yml`, `.github/workflows/ci.yml`
+- **Config & Build**: `app.json`, `package.json`, `tsconfig.json`, `eas.json`, `jest.config.js`, `eslint.config.js`, `.gitignore`, `.eas/workflows/deploy.yml`, `.github/workflows/ci.yml`, `plugins/withVolumeButtonCounting.js`
 - **Docs**: `README.md`, `AGENTS.md`, `addons.md`
 - **Screens (`app/`)**:
   - `app/_layout.tsx`
@@ -104,6 +115,7 @@ This document records the build log, installed addons/packages, important implem
   - `app/counter/[id].tsx`
   - `app/counter/form.tsx`
 - **Components (`components/`)**:
+  - `components/BiometricLockGate.tsx`
   - `components/CounterCard.tsx`
   - `components/CounterIcon.tsx`
   - `components/MalaBeadsVisual.tsx`
@@ -115,10 +127,10 @@ This document records the build log, installed addons/packages, important implem
   - `db/database.native.ts` (iOS/Android SQLite), `db/database.ts` (Web/default `localStorage`), `db/defaults.ts`
 - **Logic & Utilities (`utils/`, `hooks/`, `constants/`, `i18n/`, `types/`)**:
   - `types/japa.ts`
-  - `utils/counting.ts`, `utils/date.ts`, `utils/feedback.ts`, `utils/notifications.ts`, `utils/backup.ts`
+  - `utils/counting.ts`, `utils/date.ts`, `utils/feedback.ts`, `utils/notifications.ts`, `utils/backup.ts`, `utils/biometrics.ts`, `utils/biometrics.native.ts`, `utils/volumeButtons.ts`
   - `hooks/useThemePalette.ts`, `hooks/useTranslation.ts`
   - `constants/themes.ts`, `constants/mantras.ts`
-  - `i18n/en.ts`, `i18n/hi.ts`, `i18n/te.ts`, `i18n/index.ts`
+  - `i18n/en.ts`, `i18n/hi.ts`, `i18n/te.ts`, `i18n/ta.ts`, `i18n/kn.ts`, `i18n/ml.ts`, `i18n/index.ts`
 - **Assets & Tests**:
-  - `assets/sounds/bell.wav`, `assets/sounds/bowl.wav`, `assets/sounds/click.wav`
+  - `assets/sounds/bell.wav`, `assets/sounds/bowl.wav`, `assets/sounds/click.wav`, `assets/sounds/ghanta.wav`, `assets/sounds/rudraksha.wav`, `assets/sounds/shankha.wav`, `assets/sounds/tanpura.wav`, `assets/sounds/om_drone.wav`
   - `__tests__/counting.test.ts`

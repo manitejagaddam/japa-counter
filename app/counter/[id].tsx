@@ -44,6 +44,7 @@ import {
   triggerTapHaptic,
   updateDroneVolume,
 } from '@/utils/feedback';
+import { subscribeVolumeKeyCount } from '@/utils/volumeButtons';
 
 const STEP_PRESETS = [1, 2, 3, 5, 11];
 
@@ -128,6 +129,7 @@ export default function CountingScreen() {
   const dragStartRatio = useSharedValue(settings.tapAreaRatio ?? 0.66);
   const [unlockProgress, setUnlockProgress] = useState(0);
   const unlockIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hardwareTapRef = useRef<() => void>(() => {});
 
   const [displaySheetOpen, setDisplaySheetOpen] = useState(false);
   const [refPlaying, setRefPlaying] = useState(false);
@@ -224,13 +226,6 @@ export default function CountingScreen() {
     };
   }, [flushPendingWrites]);
 
-  // TODO (Android Hardware Volume Button Counting):
-  // Expo Managed Workflow / Expo Go does not allow intercepting hardware volume key events
-  // without a native config plugin / custom dev client (e.g., `react-native-keyevent` or
-  // overriding `onKeyDown` in Android `MainActivity.kt`). When ejecting or building with a
-  // custom Dev Client, attach a key listener for KEYCODE_VOLUME_UP / KEYCODE_VOLUME_DOWN here
-  // and invoke `handleTap()`.
-
   const progress = useMemo(() => {
     if (!counter) return deriveProgress(0, 108);
     return deriveProgress(counter.totalCount, counter.beadsPerMala);
@@ -267,8 +262,8 @@ export default function CountingScreen() {
       void updateSettings({ tapAreaRatio: clamped });
     });
 
-  const handleTap = () => {
-    if (!counter || !id || lockMode) return;
+  const performTap = (allowWhenLocked = false) => {
+    if (!counter || !id || (lockMode && !allowWhenLocked)) return;
 
     const result = tapCounter(id);
     if (!result || result.blocked) return;
@@ -324,6 +319,25 @@ export default function CountingScreen() {
     rippleScale.set(withTiming(1.08, { duration: 240, easing: Easing.out(Easing.quad) }));
     rippleOpacity.set(withTiming(0, { duration: 240 }));
   };
+
+  const handleTap = () => {
+    performTap(false);
+  };
+
+  // Keep hardware key listener wired to the latest tap handler (works even in Pocket Lock Mode)
+  useEffect(() => {
+    hardwareTapRef.current = () => {
+      performTap(true);
+    };
+  });
+
+  const activeCounterId = counter?.id;
+  useEffect(() => {
+    if (!activeCounterId || !id || !settings.volumeButtonCounting) return;
+    return subscribeVolumeKeyCount(true, () => {
+      hardwareTapRef.current();
+    });
+  }, [activeCounterId, id, settings.volumeButtonCounting]);
 
   const tapAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: tapScale.value }],
