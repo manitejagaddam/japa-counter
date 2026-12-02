@@ -44,6 +44,7 @@ import {
   startDroneLoop,
   stopDroneLoop,
   triggerTapHaptic,
+  updateDroneVolume,
 } from '@/utils/feedback';
 
 export default function SettingsScreen() {
@@ -62,6 +63,7 @@ export default function SettingsScreen() {
 
   const [milestonesInput, setMilestonesInput] = useState(settings.milestones.join(', '));
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [privacyExpanded, setPrivacyExpanded] = useState(false);
   const [pickerModal, setPickerModal] = useState<
     'language' | 'tapSound' | 'completionSound' | 'export' | null
   >(null);
@@ -202,7 +204,17 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Text style={[styles.headerTitle, { color: palette.text }]}>{t('settings_title')}</Text>
+        <View style={styles.headerRow}>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>{t('settings_title')}</Text>
+          <View
+            style={[
+              styles.headerBadge,
+              { backgroundColor: `${palette.success}16`, borderColor: `${palette.success}40` },
+            ]}>
+            <View style={[styles.headerDot, { backgroundColor: palette.success }]} />
+            <Text style={[styles.headerBadgeText, { color: palette.success }]}>OFFLINE</Text>
+          </View>
+        </View>
 
         {/* Appearance */}
         <View
@@ -210,14 +222,23 @@ export default function SettingsScreen() {
             styles.card,
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}>
-          <Text style={[styles.sectionTitle, { color: palette.text }]}>
-            {t('section_appearance')}
-          </Text>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIconBox, { backgroundColor: `${palette.accent}18` }]}>
+              <Ionicons name="color-palette-outline" size={14} color={palette.accent} />
+            </View>
+            <Text style={[styles.sectionTitle, { color: palette.textSecondary }]}>
+              {t('section_appearance')}
+            </Text>
+          </View>
 
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('theme_label')}
           </Text>
-          <View style={[styles.segmentedTrack, { backgroundColor: palette.surfaceMuted }]}>
+          <View
+            style={[
+              styles.segmentedTrack,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+            ]}>
             {themeOptions.map((opt) => {
               const selected = settings.theme === opt.id;
               return (
@@ -332,9 +353,14 @@ export default function SettingsScreen() {
             styles.card,
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}>
-          <Text style={[styles.sectionTitle, { color: palette.text }]}>
-            {t('section_feedback')}
-          </Text>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIconBox, { backgroundColor: `${palette.accent}18` }]}>
+              <Ionicons name="pulse-outline" size={14} color={palette.accent} />
+            </View>
+            <Text style={[styles.sectionTitle, { color: palette.textSecondary }]}>
+              {t('section_feedback')}
+            </Text>
+          </View>
 
           <Pressable
             onPress={() => setPickerModal('tapSound')}
@@ -379,7 +405,11 @@ export default function SettingsScreen() {
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('drone_label')}
           </Text>
-          <View style={[styles.segmentedTrack, { backgroundColor: palette.surfaceMuted }]}>
+          <View
+            style={[
+              styles.segmentedTrack,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+            ]}>
             {droneOptions.map((opt) => {
               const selected = settings.droneSound === opt.id;
               return (
@@ -412,10 +442,51 @@ export default function SettingsScreen() {
             })}
           </View>
 
+          {settings.droneSound !== 'none' ? (
+            <View style={styles.droneVolRow}>
+              <Text style={[styles.droneVolLabel, { color: palette.textMuted }]}>
+                {t('drone_volume')}
+              </Text>
+              <View
+                style={[
+                  styles.droneVolTrack,
+                  { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                ]}>
+                {[0.2, 0.4, 0.65, 0.9].map((vol) => {
+                  const active = Math.abs(settings.droneVolume - vol) < 0.08;
+                  return (
+                    <Pressable
+                      key={vol}
+                      onPress={() => {
+                        void updateSettings({ droneVolume: vol });
+                        updateDroneVolume(vol);
+                      }}
+                      style={[
+                        styles.droneVolBtn,
+                        active && { backgroundColor: palette.accent },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.droneVolText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {Math.round(vol * 100)}%
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('haptic_intensity_label')}
           </Text>
-          <View style={[styles.segmentedTrack, { backgroundColor: palette.surfaceMuted }]}>
+          <View
+            style={[
+              styles.segmentedTrack,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+            ]}>
             {hapticOptions.map((opt) => {
               const selected = settings.hapticIntensity === opt.id;
               return (
@@ -479,23 +550,51 @@ export default function SettingsScreen() {
               styles.card,
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>
-              {t('section_reminder')}
-            </Text>
-            {activeReminders.map((c) => (
+            <View style={styles.sectionHeader}>
+              <View style={[styles.sectionIconBox, { backgroundColor: `${palette.accent}18` }]}>
+                <Ionicons name="alarm-outline" size={14} color={palette.accent} />
+              </View>
+              <Text style={[styles.sectionTitle, { color: palette.textSecondary }]}>
+                {t('section_reminder')}
+              </Text>
+            </View>
+            {activeReminders.map((c, idx) => (
               <Pressable
                 key={c.id}
                 onPress={() => router.push(`/counter/form?id=${c.id}`)}
-                style={[styles.reminderRow, { borderBottomColor: palette.border }]}>
+                style={[
+                  styles.reminderRow,
+                  {
+                    borderBottomColor: palette.border,
+                    borderBottomWidth:
+                      idx === activeReminders.length - 1 ? 0 : StyleSheet.hairlineWidth,
+                  },
+                ]}>
                 <View style={styles.reminderLeft}>
-                  <Text style={[styles.reminderName, { color: palette.text }]}>{c.name}</Text>
-                  <Text style={[styles.reminderMeta, { color: palette.textMuted }]}>
-                    {c.reminderEnabled
-                      ? `${formatReminderTime(c.reminderTime)} • ${t('on')}`
-                      : t('off')}
+                  <Text style={[styles.reminderName, { color: palette.text }]} numberOfLines={1}>
+                    {c.name}
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+                <View style={styles.selectorRight}>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      {
+                        backgroundColor: c.reminderEnabled
+                          ? `${palette.accent}18`
+                          : palette.surfaceMuted,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.statusBadgeText,
+                        { color: c.reminderEnabled ? palette.accent : palette.textMuted },
+                      ]}>
+                      {c.reminderEnabled ? formatReminderTime(c.reminderTime) : t('off')}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
+                </View>
               </Pressable>
             ))}
           </View>
@@ -507,12 +606,21 @@ export default function SettingsScreen() {
               styles.card,
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}>
-            <View style={[styles.switchRow, { borderTopWidth: 0, paddingTop: 0 }]}>
+            <View style={styles.sectionHeader}>
+              <View style={[styles.sectionIconBox, { backgroundColor: `${palette.accent}18` }]}>
+                <Ionicons name="hardware-chip-outline" size={14} color={palette.accent} />
+              </View>
+              <Text style={[styles.sectionTitle, { color: palette.textSecondary }]}>
+                HANDS-FREE
+              </Text>
+            </View>
+
+            <View style={[styles.switchRow, { borderTopWidth: 0, paddingTop: 2 }]}>
               <View style={styles.switchLeft}>
                 <Text style={[styles.switchTitle, { color: palette.text }]}>
                   {t('volume_button_label')}
                 </Text>
-                <Text style={[styles.switchHint, { color: palette.textSecondary }]}>
+                <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
                   {t('volume_button_hint')}
                 </Text>
               </View>
@@ -531,7 +639,7 @@ export default function SettingsScreen() {
                 <Text style={[styles.switchTitle, { color: palette.text }]}>
                   {t('proximity_counting_label')}
                 </Text>
-                <Text style={[styles.switchHint, { color: palette.textSecondary }]}>
+                <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
                   {t('proximity_counting_hint')}
                 </Text>
               </View>
@@ -553,9 +661,14 @@ export default function SettingsScreen() {
             styles.card,
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}>
-          <Text style={[styles.sectionTitle, { color: palette.text }]}>
-            {t('section_data')}
-          </Text>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIconBox, { backgroundColor: `${palette.accent}18` }]}>
+              <Ionicons name="shield-half-outline" size={14} color={palette.accent} />
+            </View>
+            <Text style={[styles.sectionTitle, { color: palette.textSecondary }]}>
+              {t('section_data')}
+            </Text>
+          </View>
 
           <Pressable
             onPress={() => setPickerModal('export')}
@@ -598,7 +711,7 @@ export default function SettingsScreen() {
                 <Text style={[styles.switchTitle, { color: palette.text }]}>
                   {t('auto_backup_label')}
                 </Text>
-                <Text style={[styles.switchHint, { color: palette.textSecondary }]}>
+                <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
                   {t('auto_backup_hint')}
                 </Text>
               </View>
@@ -643,24 +756,40 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
 
-        {/* About & Privacy */}
+        {/* Compact About & Privacy */}
         <View
           style={[
             styles.card,
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}>
-          <Text style={[styles.sectionTitle, { color: palette.text }]}>
-            {t('section_about')}
-          </Text>
-          <View style={styles.privacyHeader}>
-            <Ionicons name="shield-checkmark" size={20} color={palette.success} />
-            <Text style={[styles.privacyTitle, { color: palette.text }]}>
-              {t('privacy_title')}
+          <Pressable
+            onPress={() => setPrivacyExpanded((v) => !v)}
+            style={styles.compactAboutHeader}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="shield-checkmark" size={17} color={palette.success} />
+              <Text style={[styles.compactAboutTitle, { color: palette.text }]}>
+                {t('privacy_title')}
+              </Text>
+            </View>
+            <View style={styles.selectorRight}>
+              <View style={[styles.versionBadge, { backgroundColor: palette.surfaceMuted }]}>
+                <Text style={[styles.versionBadgeText, { color: palette.textSecondary }]}>
+                  v{Constants.expoConfig?.version ?? '1.0.0'}
+                </Text>
+              </View>
+              <Ionicons
+                name={privacyExpanded ? 'chevron-up' : 'information-circle-outline'}
+                size={17}
+                color={palette.textMuted}
+              />
+            </View>
+          </Pressable>
+
+          {privacyExpanded ? (
+            <Text style={[styles.compactAboutBody, { color: palette.textSecondary }]}>
+              {t('privacy_body')}
             </Text>
-          </View>
-          <Text style={[styles.privacyBody, { color: palette.textSecondary }]}>
-            {t('privacy_body')}
-          </Text>
+          ) : null}
 
           <Pressable
             onPress={() => {
@@ -669,25 +798,16 @@ export default function SettingsScreen() {
             }}
             style={({ pressed }) => [
               styles.selectorRow,
-              { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+              { borderTopColor: palette.border, paddingTop: 10, minHeight: 38, opacity: pressed ? 0.72 : 1 },
             ]}>
             <View style={styles.selectorLeft}>
-              <Ionicons name="albums-outline" size={19} color={palette.textSecondary} />
+              <Ionicons name="albums-outline" size={18} color={palette.textSecondary} />
               <Text style={[styles.selectorLabel, { color: palette.text }]}>
                 {t('replay_onboarding')}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
+            <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
           </Pressable>
-
-          <View style={[styles.selectorRow, { borderTopColor: palette.border }]}>
-            <Text style={[styles.versionText, { color: palette.textMuted }]}>
-              {t('version_label')}
-            </Text>
-            <Text style={[styles.versionText, { color: palette.textSecondary }]}>
-              {Constants.expoConfig?.version ?? '1.0.0'}
-            </Text>
-          </View>
         </View>
       </ScrollView>
 
@@ -882,34 +1002,103 @@ const styles = StyleSheet.create({
   },
   scroll: {
     padding: 16,
-    gap: 14,
+    gap: 13,
     paddingBottom: 112,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
   },
   headerTitle: {
     fontSize: 28,
-    fontWeight: '700',
-    paddingHorizontal: 4,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  headerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  headerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  headerBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
   },
   card: {
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
-    padding: 16,
-    gap: 10,
+    padding: 15,
+    gap: 9,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
+  },
+  sectionIconBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionTitle: {
-    fontSize: 16.5,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
   },
   fieldLabel: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
     marginTop: 4,
   },
   segmentedTrack: {
     flexDirection: 'row',
-    padding: 4,
+    padding: 3,
     borderRadius: 15,
-    gap: 4,
+    borderWidth: 1,
+    gap: 3,
+  },
+  droneVolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 2,
+  },
+  droneVolLabel: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  droneVolTrack: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 3,
+  },
+  droneVolBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 9,
+  },
+  droneVolText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   segmentedItem: {
     flex: 1,
@@ -1021,48 +1210,49 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 9,
   },
   reminderLeft: {
     flex: 1,
-    gap: 2,
+    paddingRight: 8,
   },
   reminderName: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '600',
   },
-  reminderMeta: {
+  statusBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  statusBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  compactAboutHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 30,
+  },
+  compactAboutTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  compactAboutBody: {
     fontSize: 12.5,
+    lineHeight: 18,
   },
-  actionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderRadius: 15,
+  versionBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  actionBtnText: {
-    fontSize: 14.5,
+  versionBadgeText: {
+    fontSize: 11,
     fontWeight: '700',
-  },
-  privacyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  privacyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  privacyBody: {
-    fontSize: 13.5,
-    lineHeight: 20,
-  },
-  versionText: {
-    fontSize: 12,
-    marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
   switchRow: {
     flexDirection: 'row',
