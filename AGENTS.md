@@ -93,7 +93,7 @@ This document records the build log, installed addons/packages, important implem
 ## 5. Required Files Inventory
 
 - **Config & Build**: `app.json`, `package.json`, `tsconfig.json`, `eas.json`, `jest.config.js`, `eslint.config.js`, `.gitignore`, `.eas/workflows/deploy.yml`, `.github/workflows/ci.yml`
-- **Docs**: `README.md`, `AGENTS.md`
+- **Docs**: `README.md`, `AGENTS.md`, `addons.md`
 - **Screens (`app/`)**:
   - `app/_layout.tsx`
   - `app/onboarding.tsx`
