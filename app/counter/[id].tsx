@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -74,6 +75,8 @@ export default function CountingScreen() {
   // Modes & overlays
   const [fullScreen, setFullScreen] = useState(false);
   const [lockMode, setLockMode] = useState(false);
+  const [liveTapRatio, setLiveTapRatio] = useState<number | null>(null);
+  const dragStartRatio = useSharedValue(settings.tapAreaRatio ?? 0.66);
   const [unlockProgress, setUnlockProgress] = useState(0);
   const unlockIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -167,13 +170,38 @@ export default function CountingScreen() {
     [sessionCount, sessionSeconds]
   );
 
-  const ringSize = useMemo(() => {
-    const maxW = Math.min(width - 48, 290);
-    const maxH = fullScreen ? height * 0.42 : height * 0.34;
-    return Math.max(190, Math.min(maxW, maxH));
-  }, [width, height, fullScreen]);
+  const activeTapRatio = Math.min(
+    0.8,
+    Math.max(0.48, liveTapRatio ?? settings.tapAreaRatio ?? 0.66)
+  );
 
-  const handleTap = useCallback(() => {
+  const ringSize = useMemo(() => {
+    const maxW = Math.min(width - 48, 300);
+    const ratioFactor = fullScreen ? 0.44 : activeTapRatio * 0.52;
+    const maxH = height * ratioFactor;
+    return Math.max(170, Math.min(maxW, maxH));
+  }, [width, height, fullScreen, activeTapRatio]);
+
+  const dividerPanGesture = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetY([-6, 6])
+    .onStart(() => {
+      dragStartRatio.set(liveTapRatio ?? settings.tapAreaRatio ?? 0.66);
+    })
+    .onUpdate((e) => {
+      const usableHeight = Math.max(320, height - 140);
+      const next = dragStartRatio.get() - e.translationY / usableHeight;
+      setLiveTapRatio(Math.min(0.8, Math.max(0.48, Number(next.toFixed(3)))));
+    })
+    .onEnd((e) => {
+      const usableHeight = Math.max(320, height - 140);
+      const next = dragStartRatio.get() - e.translationY / usableHeight;
+      const clamped = Math.min(0.8, Math.max(0.48, Number(next.toFixed(2))));
+      setLiveTapRatio(null);
+      void updateSettings({ tapAreaRatio: clamped });
+    });
+
+  const handleTap = () => {
     if (!counter || !id || lockMode) return;
 
     sessionStartedRef.current = true;
@@ -230,20 +258,7 @@ export default function CountingScreen() {
     rippleOpacity.set(0.25);
     rippleScale.set(withTiming(1.08, { duration: 240, easing: Easing.out(Easing.quad) }));
     rippleOpacity.set(withTiming(0, { duration: 240 }));
-  }, [
-    counter,
-    id,
-    lockMode,
-    tapCounter,
-    settings.completionSound,
-    settings.hapticIntensity,
-    settings.tapSound,
-    tapScale,
-    rippleScale,
-    rippleOpacity,
-    auraScale,
-    auraOpacity,
-  ]);
+  };
 
   const tapAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: tapScale.value }],
@@ -322,6 +337,14 @@ export default function CountingScreen() {
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t('edit_counter')}
+              onPress={() => router.push(`/counter/form?id=${counter.id}`)}
+              style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons name="pencil-outline" size={18} color={palette.textSecondary} />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel={t('keep_awake')}
               onPress={() => void updateSettings({ keepScreenAwake: !settings.keepScreenAwake })}
               style={[
@@ -382,8 +405,8 @@ export default function CountingScreen() {
         </View>
       )}
 
-      {/* Upper 1/3: Prominent Mantra Display */}
-      <View style={styles.mantraSection}>
+      {/* Upper: Prominent Mantra Display */}
+      <View style={[styles.mantraSection, { flex: Math.max(0.2, 1 - activeTapRatio) }]}>
         <ScrollView
           contentContainerStyle={styles.mantraScroll}
           showsVerticalScrollIndicator={false}>
@@ -418,8 +441,17 @@ export default function CountingScreen() {
         </ScrollView>
       </View>
 
-      {/* Lower 2/3: Huge Tap Area + Visual Mala / Ring + Stats */}
-      <View style={styles.lowerZone}>
+      {/* Draggable Height Handle */}
+      {!fullScreen ? (
+        <GestureDetector gesture={dividerPanGesture}>
+          <View style={styles.heightHandleWrap}>
+            <View style={[styles.heightHandleBar, { backgroundColor: palette.border }]} />
+          </View>
+        </GestureDetector>
+      ) : null}
+
+      {/* Lower: Huge Tap Area + Visual Mala / Ring + Stats */}
+      <View style={[styles.lowerZone, { flex: activeTapRatio }]}>
         {/* Stats Bar */}
         <View
           style={[
@@ -835,6 +867,45 @@ export default function CountingScreen() {
               />
             </View>
 
+            {/* Tap Area Height */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                {t('tap_area_height')} ({Math.round(activeTapRatio * 100)}%)
+              </Text>
+              <View style={styles.segmented}>
+                <Pressable
+                  onPress={() =>
+                    void updateSettings({
+                      tapAreaRatio: Math.max(0.48, Number((activeTapRatio - 0.04).toFixed(2))),
+                    })
+                  }
+                  style={[styles.segBtn, { backgroundColor: palette.surfaceMuted }]}>
+                  <Text style={[styles.segText, { color: palette.text }]}>-</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    void updateSettings({
+                      tapAreaRatio: Math.min(0.8, Number((activeTapRatio + 0.04).toFixed(2))),
+                    })
+                  }
+                  style={[styles.segBtn, { backgroundColor: palette.surfaceMuted }]}>
+                  <Text style={[styles.segText, { color: palette.text }]}>+</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <Pressable
+              onPress={() => {
+                setDisplaySheetOpen(false);
+                router.push(`/counter/form?id=${counter.id}`);
+              }}
+              style={[styles.sheetEditBtn, { backgroundColor: `${counterColor}18` }]}>
+              <Ionicons name="create-outline" size={18} color={counterColor} />
+              <Text style={[styles.sheetActionText, { color: counterColor }]}>
+                {t('edit_practice')}
+              </Text>
+            </Pressable>
+
             <View style={styles.sheetDivider} />
 
             <View style={styles.sheetDangerRow}>
@@ -1113,9 +1184,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   mantraSection: {
-    flex: 1,
     paddingHorizontal: 22,
     justifyContent: 'center',
+  },
+  heightHandleWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+  },
+  heightHandleBar: {
+    width: 44,
+    height: 4.5,
+    borderRadius: 3,
   },
   mantraScroll: {
     flexGrow: 1,
@@ -1151,7 +1231,6 @@ const styles = StyleSheet.create({
     maxWidth: 340,
   },
   lowerZone: {
-    flex: 2.1,
     paddingHorizontal: 16,
     paddingBottom: 12,
     justifyContent: 'space-between',
@@ -1415,6 +1494,14 @@ const styles = StyleSheet.create({
   },
   sheetActionBtn: {
     flex: 1,
+    minHeight: 46,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetEditBtn: {
+    flexDirection: 'row',
+    gap: 8,
     minHeight: 46,
     borderRadius: 14,
     alignItems: 'center',

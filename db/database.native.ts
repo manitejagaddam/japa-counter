@@ -241,14 +241,24 @@ export async function deleteCounterById(counterId: string): Promise<void> {
   await db.runAsync('DELETE FROM counters WHERE id = ?', [counterId]);
 }
 
-export async function updateCounterOrders(updates: Array<{ id: string; sortOrder: number }>): Promise<void> {
+export async function updateCounterOrders(
+  updates: { id: string; sortOrder: number; pinned?: boolean }[]
+): Promise<void> {
   const db = await getDb();
   await db.withExclusiveTransactionAsync(async (txn) => {
     for (const item of updates) {
-      await txn.runAsync('UPDATE counters SET sort_order = ? WHERE id = ?', [
-        item.sortOrder,
-        item.id,
-      ]);
+      if (item.pinned !== undefined) {
+        await txn.runAsync('UPDATE counters SET sort_order = ?, pinned = ? WHERE id = ?', [
+          item.sortOrder,
+          item.pinned ? 1 : 0,
+          item.id,
+        ]);
+      } else {
+        await txn.runAsync('UPDATE counters SET sort_order = ? WHERE id = ?', [
+          item.sortOrder,
+          item.id,
+        ]);
+      }
     }
   });
 }

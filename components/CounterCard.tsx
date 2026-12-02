@@ -22,13 +22,20 @@ interface CounterCardProps {
   reorderMode?: boolean;
   isFirst?: boolean;
   isLast?: boolean;
+  isDragging?: boolean;
+  dragOffsetY?: number;
   onPress?: () => void;
+  onLongPress?: () => void;
   onEdit?: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
   onTogglePin?: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
+  onDragStart?: () => void;
+  onDragUpdate?: (translationY: number) => void;
+  onDragEnd?: () => void;
+  onCardLayout?: (height: number) => void;
 }
 
 const SWIPE_ACTION_WIDTH = 174;
@@ -40,13 +47,20 @@ export function CounterCard({
   reorderMode = false,
   isFirst = false,
   isLast = false,
+  isDragging = false,
+  dragOffsetY = 0,
   onPress,
+  onLongPress,
   onEdit,
   onArchive,
   onDelete,
   onTogglePin,
   onMoveUp,
   onMoveDown,
+  onDragStart,
+  onDragUpdate,
+  onDragEnd,
+  onCardLayout,
 }: CounterCardProps) {
   const palette = useThemePalette();
   const { t } = useTranslation();
@@ -83,14 +97,34 @@ export function CounterCard({
     transform: [{ translateX: translateX.value }],
   }));
 
+  const dragHandleGesture = Gesture.Pan()
+    .enabled(reorderMode && !previewMode)
+    .runOnJS(true)
+    .activeOffsetY([-4, 4])
+    .onStart(() => {
+      onDragStart?.();
+    })
+    .onUpdate((e) => {
+      onDragUpdate?.(e.translationY);
+    })
+    .onFinalize(() => {
+      onDragEnd?.();
+    });
+
   const firstMantraLine = counter.mantraText ? counter.mantraText.split('\n')[0] : '';
 
   const cardInner = (
     <Pressable
       accessibilityRole={previewMode ? undefined : 'button'}
       accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}`}
+      onLongPress={() => {
+        if (!previewMode && !reorderMode) {
+          onLongPress?.();
+        }
+      }}
+      delayLongPress={320}
       onPress={() => {
-        if (previewMode) return;
+        if (previewMode || reorderMode) return;
         if (translateX.value < -10) {
           closeSwipe();
           return;
@@ -101,7 +135,8 @@ export function CounterCard({
         styles.card,
         {
           backgroundColor: palette.surface,
-          borderColor: palette.border,
+          borderColor: isDragging ? color : palette.border,
+          borderWidth: isDragging ? 1.8 : 1,
           shadowColor: palette.cardShadow,
         },
       ]}>
@@ -149,27 +184,36 @@ export function CounterCard({
       </View>
 
       {reorderMode ? (
-        <View style={styles.reorderBtns}>
-          <Pressable
-            accessibilityLabel={t('move_up')}
-            disabled={isFirst}
-            onPress={onMoveUp}
-            style={[
-              styles.reorderBtn,
-              { backgroundColor: palette.surfaceMuted, opacity: isFirst ? 0.35 : 1 },
-            ]}>
-            <Ionicons name="chevron-up" size={18} color={palette.text} />
-          </Pressable>
-          <Pressable
-            accessibilityLabel={t('move_down')}
-            disabled={isLast}
-            onPress={onMoveDown}
-            style={[
-              styles.reorderBtn,
-              { backgroundColor: palette.surfaceMuted, opacity: isLast ? 0.35 : 1 },
-            ]}>
-            <Ionicons name="chevron-down" size={18} color={palette.text} />
-          </Pressable>
+        <View style={styles.reorderCluster}>
+          <View style={styles.reorderBtns}>
+            <Pressable
+              accessibilityLabel={t('move_up')}
+              disabled={isFirst}
+              onPress={onMoveUp}
+              style={[
+                styles.reorderBtn,
+                { backgroundColor: palette.surfaceMuted, opacity: isFirst ? 0.35 : 1 },
+              ]}>
+              <Ionicons name="chevron-up" size={16} color={palette.text} />
+            </Pressable>
+            <Pressable
+              accessibilityLabel={t('move_down')}
+              disabled={isLast}
+              onPress={onMoveDown}
+              style={[
+                styles.reorderBtn,
+                { backgroundColor: palette.surfaceMuted, opacity: isLast ? 0.35 : 1 },
+              ]}>
+              <Ionicons name="chevron-down" size={16} color={palette.text} />
+            </Pressable>
+          </View>
+          <GestureDetector gesture={dragHandleGesture}>
+            <View
+              accessibilityLabel={t('drag_hint')}
+              style={[styles.dragHandle, { backgroundColor: `${color}1A` }]}>
+              <Ionicons name="reorder-three" size={24} color={color} />
+            </View>
+          </GestureDetector>
         </View>
       ) : (
         <View style={styles.rightCol}>
@@ -206,8 +250,25 @@ export function CounterCard({
     </Pressable>
   );
 
-  if (previewMode || reorderMode) {
+  if (previewMode) {
     return cardInner;
+  }
+
+  if (reorderMode) {
+    return (
+      <View
+        onLayout={(e) => onCardLayout?.(e.nativeEvent.layout.height + 12)}
+        style={[
+          styles.reorderCardWrap,
+          {
+            zIndex: isDragging ? 50 : 1,
+            elevation: isDragging ? 8 : 0,
+            transform: [{ translateY: dragOffsetY }, { scale: isDragging ? 1.02 : 1 }],
+          },
+        ]}>
+        {cardInner}
+      </View>
+    );
   }
 
   return (
@@ -361,6 +422,21 @@ const styles = StyleSheet.create({
   },
   pinBtn: {
     padding: 4,
+  },
+  reorderCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  reorderCardWrap: {
+    marginBottom: 12,
+  },
+  dragHandle: {
+    width: 42,
+    height: 60,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   reorderBtns: {
     flexDirection: 'column',

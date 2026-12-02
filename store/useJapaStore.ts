@@ -596,15 +596,44 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
     },
 
     reorderCounters: async (orderedIds) => {
+      const counters = get().counters;
       const orderMap = new Map<string, number>();
       orderedIds.forEach((id, idx) => orderMap.set(id, idx));
 
-      const updates: Array<{ id: string; sortOrder: number }> = [];
-      const nextCounters = get().counters.map((c) => {
+      // Keep pinned invariant aligned with the user's dragged order so dragging any card
+      // above a pinned card (or to the very top) keeps it in that exact position.
+      let seenUnpinned = false;
+      const pinnedMap = new Map<string, boolean>();
+      for (let i = orderedIds.length - 1; i >= 0; i--) {
+        const id = orderedIds[i];
+        const c = counters.find((item) => item.id === id);
+        if (!c) continue;
+        if (!c.pinned) {
+          seenUnpinned = true;
+          // If an unpinned item sits above a pinned item (checked below), we resolve forward
+          pinnedMap.set(id, false);
+        } else {
+          pinnedMap.set(id, true);
+        }
+      }
+      // Forward pass: any item placed before the last pinned item stays/becomes pinned
+      let lastPinnedIndex = -1;
+      orderedIds.forEach((id, idx) => {
+        if (pinnedMap.get(id)) lastPinnedIndex = idx;
+      });
+      if (lastPinnedIndex >= 0 && seenUnpinned) {
+        for (let i = 0; i <= lastPinnedIndex; i++) {
+          pinnedMap.set(orderedIds[i], true);
+        }
+      }
+
+      const updates: { id: string; sortOrder: number; pinned?: boolean }[] = [];
+      const nextCounters = counters.map((c) => {
         const nextOrder = orderMap.get(c.id);
         if (nextOrder !== undefined) {
-          updates.push({ id: c.id, sortOrder: nextOrder });
-          return { ...c, sortOrder: nextOrder };
+          const nextPinned = pinnedMap.get(c.id) ?? c.pinned;
+          updates.push({ id: c.id, sortOrder: nextOrder, pinned: nextPinned });
+          return { ...c, sortOrder: nextOrder, pinned: nextPinned };
         }
         return c;
       });

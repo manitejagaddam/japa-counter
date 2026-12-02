@@ -105,13 +105,18 @@ export async function deleteCounterById(counterId: string): Promise<void> {
 }
 
 export async function updateCounterOrders(
-  updates: { id: string; sortOrder: number }[]
+  updates: { id: string; sortOrder: number; pinned?: boolean }[]
 ): Promise<void> {
   const data = readStorage();
-  const map = new Map(updates.map((u) => [u.id, u.sortOrder]));
+  const map = new Map(updates.map((u) => [u.id, u]));
   const nextCounters = data.counters.map((c) => {
-    const order = map.get(c.id);
-    return order !== undefined ? { ...c, sortOrder: order } : c;
+    const upd = map.get(c.id);
+    if (!upd) return c;
+    return {
+      ...c,
+      sortOrder: upd.sortOrder,
+      pinned: upd.pinned !== undefined ? upd.pinned : c.pinned,
+    };
   });
   writeStorage({ ...data, counters: nextCounters });
 }

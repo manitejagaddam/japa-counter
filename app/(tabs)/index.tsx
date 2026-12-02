@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -35,6 +37,12 @@ export default function HomeScreen() {
   const [filter, setFilter] = useState<'active' | 'archived'>('active');
   const [searchQuery, setSearchQuery] = useState('');
   const [reorderMode, setReorderMode] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const dragAdjustYRef = useRef(0);
+  const dragOrderRef = useRef<string[] | null>(null);
+  const rowHeightsRef = useRef<Record<string, number>>({});
   const [pendingDelete, setPendingDelete] = useState<Counter | null>(null);
   const [snackbar, setSnackbar] = useState<{ text: string; counterId?: string } | null>(null);
   const snackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,6 +96,12 @@ export default function HomeScreen() {
     });
   }, [counters, filter, searchQuery]);
 
+  const displayedCounters = useMemo(() => {
+    if (!dragOrder) return filteredCounters;
+    const byId = new Map(filteredCounters.map((c) => [c.id, c]));
+    return dragOrder.map((id) => byId.get(id)).filter((c): c is Counter => Boolean(c));
+  }, [filteredCounters, dragOrder]);
+
   const moveItem = (index: number, direction: -1 | 1) => {
     const nextIdx = index + direction;
     if (nextIdx < 0 || nextIdx >= filteredCounters.length) return;
@@ -95,6 +109,76 @@ export default function HomeScreen() {
     const [moved] = ids.splice(index, 1);
     ids.splice(nextIdx, 0, moved);
     void reorderCounters(ids);
+  };
+
+  const handleDragStart = (id: string) => {
+    const ids = filteredCounters.map((c) => c.id);
+    dragAdjustYRef.current = 0;
+    dragOrderRef.current = ids;
+    setDraggingId(id);
+    setDragOrder(ids);
+    setDragOffsetY(0);
+    if (Platform.OS !== 'web') {
+      void Haptics.selectionAsync().catch(() => {});
+    }
+  };
+
+  const handleDragUpdate = (id: string, translationY: number) => {
+    const currentOrder = dragOrderRef.current;
+    if (!currentOrder) return;
+    let effectiveY = translationY - dragAdjustYRef.current;
+    let idx = currentOrder.indexOf(id);
+    if (idx === -1) return;
+
+    const rowHeight = rowHeightsRef.current[id] || 96;
+    const threshold = rowHeight * 0.55;
+    let nextOrder = currentOrder;
+    let swapped = false;
+
+    while (effectiveY < -threshold && idx > 0) {
+      if (!swapped) nextOrder = [...currentOrder];
+      const temp = nextOrder[idx - 1];
+      nextOrder[idx - 1] = nextOrder[idx];
+      nextOrder[idx] = temp;
+      const swappedHeight = rowHeightsRef.current[temp] || rowHeight;
+      dragAdjustYRef.current -= swappedHeight;
+      effectiveY += swappedHeight;
+      idx -= 1;
+      swapped = true;
+    }
+
+    while (effectiveY > threshold && idx < nextOrder.length - 1) {
+      if (!swapped) nextOrder = [...currentOrder];
+      const temp = nextOrder[idx + 1];
+      nextOrder[idx + 1] = nextOrder[idx];
+      nextOrder[idx] = temp;
+      const swappedHeight = rowHeightsRef.current[temp] || rowHeight;
+      dragAdjustYRef.current += swappedHeight;
+      effectiveY -= swappedHeight;
+      idx += 1;
+      swapped = true;
+    }
+
+    if (swapped) {
+      dragOrderRef.current = nextOrder;
+      setDragOrder(nextOrder);
+      if (Platform.OS !== 'web') {
+        void Haptics.selectionAsync().catch(() => {});
+      }
+    }
+    setDragOffsetY(effectiveY);
+  };
+
+  const handleDragEnd = () => {
+    const finalOrder = dragOrderRef.current;
+    dragOrderRef.current = null;
+    dragAdjustYRef.current = 0;
+    setDraggingId(null);
+    setDragOrder(null);
+    setDragOffsetY(0);
+    if (finalOrder && finalOrder.length > 0) {
+      void reorderCounters(finalOrder);
+    }
   };
 
   return (
@@ -202,10 +286,23 @@ export default function HomeScreen() {
         </View>
       </View>
 
+      {reorderMode ? (
+        <View style={[styles.reorderBanner, { backgroundColor: `${palette.accent}14` }]}>
+          <Ionicons name="reorder-three" size={18} color={palette.accent} />
+          <Text style={[styles.reorderBannerText, { color: palette.accent }]}>
+            {t('drag_reorder_hint')}
+          </Text>
+          <Pressable onPress={() => setReorderMode(false)}>
+            <Text style={[styles.reorderDoneText, { color: palette.accent }]}>{t('done')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       {/* Counters List / Empty State */}
       <FlatList
-        data={filteredCounters}
+        data={displayedCounters}
         keyExtractor={(item) => item.id}
+        scrollEnabled={!draggingId}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
@@ -249,8 +346,16 @@ export default function HomeScreen() {
             todayCount={todayCountByCounter.get(item.id) ?? 0}
             reorderMode={reorderMode}
             isFirst={index === 0}
-            isLast={index === filteredCounters.length - 1}
+            isLast={index === displayedCounters.length - 1}
+            isDragging={draggingId === item.id}
+            dragOffsetY={draggingId === item.id ? dragOffsetY : 0}
             onPress={() => router.push(`/counter/${item.id}`)}
+            onLongPress={() => {
+              setReorderMode(true);
+              if (Platform.OS !== 'web') {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              }
+            }}
             onEdit={() => router.push(`/counter/form?id=${item.id}`)}
             onTogglePin={() => void togglePinCounter(item.id)}
             onArchive={() => {
@@ -264,6 +369,12 @@ export default function HomeScreen() {
             onDelete={() => setPendingDelete(item)}
             onMoveUp={() => moveItem(index, -1)}
             onMoveDown={() => moveItem(index, 1)}
+            onDragStart={() => handleDragStart(item.id)}
+            onDragUpdate={(dy) => handleDragUpdate(item.id, dy)}
+            onDragEnd={handleDragEnd}
+            onCardLayout={(h) => {
+              rowHeightsRef.current[item.id] = h;
+            }}
           />
         )}
       />
@@ -402,6 +513,26 @@ const styles = StyleSheet.create({
   filterText: {
     fontSize: 13.5,
     fontWeight: '600',
+  },
+  reorderBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: 16,
+    marginBottom: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    gap: 8,
+  },
+  reorderBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  reorderDoneText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   listContent: {
     paddingHorizontal: 16,

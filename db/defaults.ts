@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   leftHandedMode: false,
   keepScreenAwake: false,
   visualMode: 'mala',
+  tapAreaRatio: 0.66,
 };
 
 export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings {

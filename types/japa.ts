@@ -78,6 +78,7 @@ export interface AppSettings {
   leftHandedMode: boolean;
   keepScreenAwake: boolean;
   visualMode: CountingVisualMode;
+  tapAreaRatio: number;
 }
 
 export interface BackupPayload {
