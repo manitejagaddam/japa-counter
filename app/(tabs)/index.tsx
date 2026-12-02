@@ -2,23 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import {
-  FlatList,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { CounterCard } from '@/components/CounterCard';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
-import { Counter } from '@/types/japa';
+import { Counter, DailyLog } from '@/types/japa';
 import { calculateStreaks } from '@/utils/date';
 
 export default function HomeScreen() {
@@ -32,11 +23,16 @@ export default function HomeScreen() {
   const todayDate = useJapaStore((s) => s.todayDate);
 
   const togglePinCounter = useJapaStore((s) => s.togglePinCounter);
+  const toggleLockCounter = useJapaStore((s) => s.toggleLockCounter);
+  const toggleHideCounter = useJapaStore((s) => s.toggleHideCounter);
+  const duplicateCounter = useJapaStore((s) => s.duplicateCounter);
   const toggleArchiveCounter = useJapaStore((s) => s.toggleArchiveCounter);
   const deleteCounter = useJapaStore((s) => s.deleteCounter);
+  const restoreDeletedCounter = useJapaStore((s) => s.restoreDeletedCounter);
   const reorderCounters = useJapaStore((s) => s.reorderCounters);
 
   const [filter, setFilter] = useState<'active' | 'archived'>('active');
+  const [showHidden, setShowHidden] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
@@ -46,13 +42,21 @@ export default function HomeScreen() {
   const rowHeightsRef = useRef<Record<string, number>>({});
   const [pendingDelete, setPendingDelete] = useState<Counter | null>(null);
   const [menuCounter, setMenuCounter] = useState<Counter | null>(null);
-  const [snackbar, setSnackbar] = useState<{ text: string; counterId?: string } | null>(null);
+  const [snackbar, setSnackbar] = useState<{
+    text: string;
+    counterId?: string;
+    deleted?: { counter: Counter; logs: DailyLog[] };
+  } | null>(null);
   const snackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showSnackbar = (text: string, counterId?: string) => {
-    setSnackbar({ text, counterId });
+  const showSnackbar = (
+    text: string,
+    counterId?: string,
+    deleted?: { counter: Counter; logs: DailyLog[] }
+  ) => {
+    setSnackbar({ text, counterId, deleted });
     if (snackTimerRef.current) clearTimeout(snackTimerRef.current);
-    snackTimerRef.current = setTimeout(() => setSnackbar(null), 3500);
+    snackTimerRef.current = setTimeout(() => setSnackbar(null), deleted ? 5000 : 3500);
   };
 
   const todayCountByCounter = useMemo(() => {
@@ -84,19 +88,23 @@ export default function HomeScreen() {
     return { todayChants, todayMalas, currentStreak };
   }, [dailyLogs, todayDate]);
 
+  const hiddenCount = useMemo(() => counters.filter((c) => c.hidden).length, [counters]);
+
   const filteredCounters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return counters.filter((c) => {
+      if (c.hidden && !showHidden) return false;
       if (filter === 'active' && c.archived) return false;
       if (filter === 'archived' && !c.archived) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
         c.mantraText.toLowerCase().includes(q) ||
-        c.transliteration.toLowerCase().includes(q)
+        c.transliteration.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q)
       );
     });
-  }, [counters, filter, searchQuery]);
+  }, [counters, filter, searchQuery, showHidden]);
 
   const displayedCounters = useMemo(() => {
     if (!dragOrder) return filteredCounters;
@@ -251,31 +259,57 @@ export default function HomeScreen() {
           ) : null}
         </View>
 
-        <View
-          style={[
-            styles.filterTrack,
-            { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
-          ]}>
-          {(['active', 'archived'] as const).map((tab) => {
-            const selected = filter === tab;
-            return (
-              <Pressable
-                key={tab}
-                onPress={() => setFilter(tab)}
-                style={[
-                  styles.filterPill,
-                  selected && { backgroundColor: palette.accent },
-                ]}>
-                <Text
+        <View style={styles.filterControlsRow}>
+          <View
+            style={[
+              styles.filterTrack,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+            ]}>
+            {(['active', 'archived'] as const).map((tab) => {
+              const selected = filter === tab;
+              return (
+                <Pressable
+                  key={tab}
+                  onPress={() => setFilter(tab)}
                   style={[
-                    styles.filterText,
-                    { color: selected ? '#FFFFFF' : palette.textSecondary },
+                    styles.filterPill,
+                    selected && { backgroundColor: palette.accent },
                   ]}>
-                  {t(tab)}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Text
+                    style={[
+                      styles.filterText,
+                      { color: selected ? '#FFFFFF' : palette.textSecondary },
+                    ]}>
+                    {t(tab)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {hiddenCount > 0 ? (
+            <Pressable
+              onPress={() => setShowHidden((v) => !v)}
+              style={[
+                styles.hiddenToggleBtn,
+                {
+                  backgroundColor: showHidden ? `${palette.accent}1E` : palette.surfaceMuted,
+                  borderColor: showHidden ? palette.accent : palette.border,
+                },
+              ]}>
+              <Ionicons
+                name={showHidden ? 'eye-outline' : 'eye-off-outline'}
+                size={15}
+                color={showHidden ? palette.accent : palette.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.hiddenToggleText,
+                  { color: showHidden ? palette.accent : palette.textSecondary },
+                ]}>
+                {hiddenCount}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -344,7 +378,13 @@ export default function HomeScreen() {
                 item.id
               );
             }}
-            onDelete={() => setPendingDelete(item)}
+            onDelete={() => {
+              if (item.locked) {
+                Alert.alert(item.name, 'This counter is locked. Unlock it from the menu before deleting.');
+                return;
+              }
+              setPendingDelete(item);
+            }}
             onOpenMenu={() => setMenuCounter(item)}
             onDragStart={() => handleDragStart(item.id)}
             onDragUpdate={(dy) => handleDragUpdate(item.id, dy)}
@@ -368,10 +408,12 @@ export default function HomeScreen() {
             },
           ]}>
           <Text style={[styles.snackText, { color: palette.background }]}>{snackbar.text}</Text>
-          {snackbar.counterId ? (
+          {snackbar.counterId || snackbar.deleted ? (
             <Pressable
               onPress={() => {
-                if (snackbar.counterId) {
+                if (snackbar.deleted) {
+                  void restoreDeletedCounter(snackbar.deleted.counter, snackbar.deleted.logs);
+                } else if (snackbar.counterId) {
                   void toggleArchiveCounter(snackbar.counterId);
                 }
                 setSnackbar(null);
@@ -408,8 +450,13 @@ export default function HomeScreen() {
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {
           if (pendingDelete) {
+            const deletedLogs = dailyLogs.filter((l) => l.counterId === pendingDelete.id);
+            const deletedCopy = { ...pendingDelete };
             void deleteCounter(pendingDelete.id);
-            showSnackbar(t('counter_deleted'));
+            showSnackbar(t('counter_deleted'), undefined, {
+              counter: deletedCopy,
+              logs: deletedLogs,
+            });
           }
           setPendingDelete(null);
         }}
@@ -478,6 +525,54 @@ export default function HomeScreen() {
                 const target = menuCounter;
                 setMenuCounter(null);
                 if (target) {
+                  void duplicateCounter(target.id);
+                  showSnackbar('Counter duplicated');
+                }
+              }}
+              style={[styles.sheetRowBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons name="copy-outline" size={20} color={palette.text} />
+              <Text style={[styles.sheetRowText, { color: palette.text }]}>Duplicate Counter</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const target = menuCounter;
+                setMenuCounter(null);
+                if (target) void toggleLockCounter(target.id);
+              }}
+              style={[styles.sheetRowBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons
+                name={menuCounter?.locked ? 'lock-open-outline' : 'lock-closed-outline'}
+                size={20}
+                color={palette.accent}
+              />
+              <Text style={[styles.sheetRowText, { color: palette.text }]}>
+                {menuCounter?.locked ? 'Unlock Counter' : 'Lock Counter (Prevent Edits)'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const target = menuCounter;
+                setMenuCounter(null);
+                if (target) void toggleHideCounter(target.id);
+              }}
+              style={[styles.sheetRowBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons
+                name={menuCounter?.hidden ? 'eye-outline' : 'eye-off-outline'}
+                size={20}
+                color={palette.textSecondary}
+              />
+              <Text style={[styles.sheetRowText, { color: palette.text }]}>
+                {menuCounter?.hidden ? 'Unhide Counter' : 'Hide Counter (Private)'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const target = menuCounter;
+                setMenuCounter(null);
+                if (target) {
                   const wasArchived = target.archived;
                   void toggleArchiveCounter(target.id);
                   showSnackbar(
@@ -501,6 +596,10 @@ export default function HomeScreen() {
               onPress={() => {
                 const target = menuCounter;
                 setMenuCounter(null);
+                if (target?.locked) {
+                  Alert.alert(target.name, 'This counter is locked. Unlock it first before deleting.');
+                  return;
+                }
                 if (target) setPendingDelete(target);
               }}
               style={[styles.sheetRowBtn, { backgroundColor: `${palette.danger}18` }]}>
@@ -602,6 +701,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     paddingVertical: 8,
   },
+  filterControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
   filterTrack: {
     flexDirection: 'row',
     borderRadius: 16,
@@ -609,6 +714,20 @@ const styles = StyleSheet.create({
     padding: 3,
     gap: 4,
     alignSelf: 'flex-start',
+  },
+  hiddenToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  hiddenToggleText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   filterPill: {
     paddingHorizontal: 16,

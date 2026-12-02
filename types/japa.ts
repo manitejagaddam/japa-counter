@@ -21,6 +21,7 @@ export type DroneChoice = 'none' | 'tanpura' | 'om';
 export type BeadStyle = 'classic' | 'rudraksha' | 'tulsi' | 'sphatik' | 'lotus';
 export type HapticIntensity = 'light' | 'medium' | 'heavy';
 export type CountingVisualMode = 'ring' | 'mala';
+export type MantraFontStyle = 'serif' | 'sans' | 'mono';
 
 export interface Counter {
   id: string;
@@ -57,6 +58,13 @@ export interface Counter {
   sankalpaEndDate: string | null; // "YYYY-MM-DD"
   notes: string;
   namavaliMode: boolean;
+  // Batch 1 management & display fields
+  category: string;
+  locked: boolean;
+  hidden: boolean;
+  sittingTargetMalas: number | null;
+  completionMessage: string | null;
+  autoCountEnabled: boolean;
 }
 
 export interface CounterInput {
@@ -85,6 +93,12 @@ export interface CounterInput {
   sankalpaEndDate?: string | null;
   notes?: string;
   namavaliMode?: boolean;
+  category?: string;
+  locked?: boolean;
+  hidden?: boolean;
+  sittingTargetMalas?: number | null;
+  completionMessage?: string | null;
+  autoCountEnabled?: boolean;
 }
 
 export interface DailyLog {
@@ -118,6 +132,12 @@ export interface AppSettings {
   biometricLockEnabled: boolean;
   volumeButtonCounting: boolean;
   proximityCounting: boolean;
+  fontStyle: MantraFontStyle;
+  tapDebounceMs: number;
+  quarterChimeEnabled: boolean;
+  swipeToCount: boolean;
+  holdToRepeat: boolean;
+  nightDimLevel: number;
 }
 
 export interface BackupPayload {

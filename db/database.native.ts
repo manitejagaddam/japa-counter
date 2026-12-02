@@ -56,7 +56,13 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       sankalpa_target_count INTEGER,
       sankalpa_end_date TEXT,
       notes TEXT NOT NULL DEFAULT '',
-      namavali_mode INTEGER NOT NULL DEFAULT 0
+      namavali_mode INTEGER NOT NULL DEFAULT 0,
+      category TEXT NOT NULL DEFAULT 'universal',
+      locked INTEGER NOT NULL DEFAULT 0,
+      hidden INTEGER NOT NULL DEFAULT 0,
+      sitting_target_malas INTEGER,
+      completion_message TEXT,
+      auto_count_enabled INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS daily_logs (
@@ -100,6 +106,12 @@ async function ensureCounterColumns(db: SQLite.SQLiteDatabase): Promise<void> {
     ['sankalpa_end_date', 'TEXT'],
     ['notes', "TEXT NOT NULL DEFAULT ''"],
     ['namavali_mode', 'INTEGER NOT NULL DEFAULT 0'],
+    ['category', "TEXT NOT NULL DEFAULT 'universal'"],
+    ['locked', 'INTEGER NOT NULL DEFAULT 0'],
+    ['hidden', 'INTEGER NOT NULL DEFAULT 0'],
+    ['sitting_target_malas', 'INTEGER'],
+    ['completion_message', 'TEXT'],
+    ['auto_count_enabled', 'INTEGER NOT NULL DEFAULT 0'],
   ];
   for (const [col, def] of migrations) {
     if (!existing.has(col)) {
@@ -147,6 +159,12 @@ interface CounterRow {
   sankalpa_end_date?: string | null;
   notes?: string | null;
   namavali_mode?: number | null;
+  category?: string | null;
+  locked?: number | null;
+  hidden?: number | null;
+  sitting_target_malas?: number | null;
+  completion_message?: string | null;
+  auto_count_enabled?: number | null;
 }
 
 function mapRowToCounter(row: CounterRow): Counter {
@@ -182,6 +200,12 @@ function mapRowToCounter(row: CounterRow): Counter {
     sankalpaEndDate: row.sankalpa_end_date ?? null,
     notes: row.notes ?? '',
     namavaliMode: row.namavali_mode === 1,
+    category: row.category ?? 'universal',
+    locked: row.locked === 1,
+    hidden: row.hidden === 1,
+    sittingTargetMalas: row.sitting_target_malas ?? null,
+    completionMessage: row.completion_message ?? null,
+    autoCountEnabled: row.auto_count_enabled === 1,
   };
 }
 
@@ -198,8 +222,9 @@ async function insertCounterRow(
       stop_at_target, pause_on_completion, reminder_enabled,
       reminder_time, reminder_message, notification_id,
       pacing_interval_sec, reference_audio_uri, sankalpa_target_count,
-      sankalpa_end_date, notes, namavali_mode
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sankalpa_end_date, notes, namavali_mode, category,
+      locked, hidden, sitting_target_malas, completion_message, auto_count_enabled
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       c.id,
       c.name,
@@ -232,6 +257,12 @@ async function insertCounterRow(
       c.sankalpaEndDate,
       c.notes,
       c.namavaliMode ? 1 : 0,
+      c.category ?? 'universal',
+      c.locked ? 1 : 0,
+      c.hidden ? 1 : 0,
+      c.sittingTargetMalas,
+      c.completionMessage,
+      c.autoCountEnabled ? 1 : 0,
     ]
   );
 }

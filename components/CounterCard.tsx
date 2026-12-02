@@ -146,6 +146,12 @@ export const CounterCard = React.memo(function CounterCard({
               {counter.pinned ? (
                 <Ionicons name="pin" size={14} color={color} />
               ) : null}
+              {counter.locked ? (
+                <Ionicons name="lock-closed" size={13} color={palette.textMuted} />
+              ) : null}
+              {counter.hidden ? (
+                <Ionicons name="eye-off-outline" size={13} color={palette.textMuted} />
+              ) : null}
             </View>
 
             {firstMantraLine ? (
@@ -190,6 +196,20 @@ export const CounterCard = React.memo(function CounterCard({
                       { color: goalMet ? color : palette.textSecondary },
                     ]}>
                     {goalMet ? `✓ ${todayMalas}/${counter.dailyGoalMalas}M` : `${todayMalas}/${counter.dailyGoalMalas}M`}
+                  </Text>
+                </View>
+              ) : null}
+              {counter.category && counter.category !== 'universal' ? (
+                <View
+                  style={[
+                    styles.goalBadge,
+                    {
+                      backgroundColor: palette.surfaceMuted,
+                      borderColor: palette.border,
+                    },
+                  ]}>
+                  <Text style={[styles.goalBadgeText, { color: palette.textMuted, textTransform: 'capitalize' }]}>
+                    {counter.category}
                   </Text>
                 </View>
               ) : null}

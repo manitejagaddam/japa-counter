@@ -26,6 +26,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   biometricLockEnabled: false,
   volumeButtonCounting: true,
   proximityCounting: false,
+  fontStyle: 'serif',
+  tapDebounceMs: 60,
+  quarterChimeEnabled: false,
+  swipeToCount: false,
+  holdToRepeat: false,
+  nightDimLevel: 0,
 };
 
 export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings {
@@ -80,6 +86,15 @@ export function sanitizeCounter(c: Partial<Counter> & Pick<Counter, 'id' | 'name
     sankalpaEndDate: c.sankalpaEndDate ?? null,
     notes: c.notes ?? '',
     namavaliMode: Boolean(c.namavaliMode),
+    category: c.category ?? 'universal',
+    locked: Boolean(c.locked),
+    hidden: Boolean(c.hidden),
+    sittingTargetMalas:
+      typeof c.sittingTargetMalas === 'number' && c.sittingTargetMalas >= 1
+        ? Math.floor(c.sittingTargetMalas)
+        : null,
+    completionMessage: c.completionMessage ?? null,
+    autoCountEnabled: Boolean(c.autoCountEnabled),
   };
 }
 
@@ -118,6 +133,12 @@ export function createSeedCounters(): Counter[] {
       sankalpaEndDate: null,
       notes: '',
       namavaliMode: false,
+      category: 'shiva',
+      locked: false,
+      hidden: false,
+      sittingTargetMalas: null,
+      completionMessage: null,
+      autoCountEnabled: false,
     },
     {
       id: 'seed-gayatri-mantra',
@@ -153,6 +174,12 @@ export function createSeedCounters(): Counter[] {
       sankalpaEndDate: null,
       notes: '',
       namavaliMode: false,
+      category: 'universal',
+      locked: false,
+      hidden: false,
+      sittingTargetMalas: null,
+      completionMessage: null,
+      autoCountEnabled: false,
     },
     {
       id: 'seed-hare-krishna',
@@ -187,6 +214,12 @@ export function createSeedCounters(): Counter[] {
       sankalpaEndDate: null,
       notes: '',
       namavaliMode: false,
+      category: 'vishnu',
+      locked: false,
+      hidden: false,
+      sittingTargetMalas: null,
+      completionMessage: null,
+      autoCountEnabled: false,
     },
   ];
 }

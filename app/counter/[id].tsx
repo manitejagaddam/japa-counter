@@ -3,6 +3,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Modal,
   Platform,
   Pressable,
@@ -49,55 +50,56 @@ import { subscribeProximityCount } from '@/utils/nativeAddons';
 import { subscribeVolumeKeyCount } from '@/utils/volumeButtons';
 
 const STEP_PRESETS = [1, 2, 3, 5, 11];
+const lastTapByCounter = new Map<string, number>();
+
+function canPassTapDebounce(counterId: string, minMs: number): boolean {
+  const now = Date.now();
+  const prev = lastTapByCounter.get(counterId) ?? 0;
+  if (now - prev < minMs) return false;
+  lastTapByCounter.set(counterId, now);
+  return true;
+}
 
 interface SessionTimerCellProps {
   active: boolean;
+  paused: boolean;
   sessionCount: number;
+  seconds: number;
+  cpm: number;
+  accentColor: string;
   textColor: string;
   mutedColor: string;
   cpmUnit: string;
-  paceLabel: string;
+  sessionLabel: string;
 }
 
 const SessionTimerCell = React.memo(function SessionTimerCell({
   active,
+  paused,
   sessionCount,
+  seconds,
+  cpm,
   accentColor,
   textColor,
   mutedColor,
   cpmUnit,
   sessionLabel,
-}: Omit<SessionTimerCellProps, 'paceLabel'> & {
-  accentColor: string;
-  sessionLabel: string;
-}) {
-  const [seconds, setSeconds] = useState(0);
-
-  useEffect(() => {
-    if (!active || sessionCount <= 0) return;
-    const interval = setInterval(() => {
-      setSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [active, sessionCount]);
-
-  const cpm = calculateCountsPerMinute(sessionCount, seconds);
-
+}: SessionTimerCellProps) {
   return (
     <View style={styles.sessionPillInner}>
       <View
         style={[
           styles.sessionDot,
-          { backgroundColor: sessionCount > 0 && active ? accentColor : mutedColor },
+          { backgroundColor: sessionCount > 0 && active && !paused ? accentColor : mutedColor },
         ]}
       />
       <Text style={[styles.sessionPillText, { color: textColor }]}>
         {sessionLabel}: {sessionCount}
       </Text>
       <Text style={[styles.sessionPillSep, { color: mutedColor }]}>•</Text>
-      <Text style={[styles.sessionPillText, { color: mutedColor }]}>
-        {formatDuration(seconds)}
-        {cpm > 0 ? ` (${cpm}${cpmUnit})` : ''}
+      <Text style={[styles.sessionPillText, { color: paused ? accentColor : mutedColor }]}>
+        {paused ? 'PAUSED' : formatDuration(seconds)}
+        {!paused && cpm > 0 ? ` (${cpm}${cpmUnit})` : ''}
       </Text>
     </View>
   );
@@ -120,11 +122,15 @@ export default function CountingScreen() {
   const canUndo = useJapaStore(
     (s) => ((id ? s.undoStackByCounter[id]?.length : 0) ?? 0) > 0
   );
+  const canRedo = useJapaStore(
+    (s) => ((id ? s.redoStackByCounter[id]?.length : 0) ?? 0) > 0
+  );
   const isPausedAtMala = useJapaStore((s) => (id ? Boolean(s.pausedAtMalaByCounter[id]) : false));
 
   const tapCounter = useJapaStore((s) => s.tapCounter);
   const resumeFromMalaPause = useJapaStore((s) => s.resumeFromMalaPause);
   const undoLastTap = useJapaStore((s) => s.undoLastTap);
+  const redoLastTap = useJapaStore((s) => s.redoLastTap);
   const resetCurrentMala = useJapaStore((s) => s.resetCurrentMala);
   const resetCounterTotal = useJapaStore((s) => s.resetCounterTotal);
   const setCounterTotalCount = useJapaStore((s) => s.setCounterTotalCount);
@@ -135,7 +141,12 @@ export default function CountingScreen() {
 
   // Session metrics
   const [sessionCount, setSessionCount] = useState(0);
+  const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [sessionPaused, setSessionPaused] = useState(false);
   const [timerResetKey, setTimerResetKey] = useState(0);
+  const [clockText, setClockText] = useState(() =>
+    new Date().toLocaleTimeString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+  );
 
   // Modes & overlays
   const [fullScreen, setFullScreen] = useState(false);
@@ -154,6 +165,7 @@ export default function CountingScreen() {
   const [notesExpanded, setNotesExpanded] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualValue, setManualValue] = useState('');
+  const [jumpBeadValue, setJumpBeadValue] = useState('');
   const [stepModalOpen, setStepModalOpen] = useState(false);
   const [customStepInput, setCustomStepInput] = useState('');
   const [confirmResetMalaOpen, setConfirmResetMalaOpen] = useState(false);
@@ -161,7 +173,9 @@ export default function CountingScreen() {
 
   const [malaBannerCount, setMalaBannerCount] = useState<number | null>(null);
   const [milestoneReached, setMilestoneReached] = useState<number | null>(null);
-  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdRepeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const swipeTriggered = useSharedValue(false);
 
   // Reanimated feedback values
   const tapScale = useSharedValue(1);
@@ -212,12 +226,37 @@ export default function CountingScreen() {
     };
   }, [settings.droneSound, settings.droneVolume]);
 
-  // Guided tempo pacing chime while actively chanting
+  // Clock & session elapsed seconds tracker (syncs ETA calculation cleanly)
+  useEffect(() => {
+    const updateClock = () =>
+      setClockText(
+        new Date().toLocaleTimeString(undefined, {
+          weekday: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      );
+    updateClock();
+    const clockTimer = setInterval(updateClock, 30000);
+    return () => clearInterval(clockTimer);
+  }, []);
+
+  useEffect(() => {
+    if (lockMode || isPausedAtMala || sessionPaused || sessionCount <= 0) return;
+    const timer = setInterval(() => {
+      setSessionSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockMode, isPausedAtMala, sessionPaused, sessionCount]);
+
+  // Guided tempo pacing chime / auto-counter while actively chanting
   useEffect(() => {
     const intervalSec = counter?.pacingIntervalSec;
-    if (!intervalSec || intervalSec < 1 || lockMode || isPausedAtMala) return;
+    if (!intervalSec || intervalSec < 1 || lockMode || isPausedAtMala || sessionPaused) return;
     const timer = setInterval(() => {
-      if (counter?.soundEnabled && settings.tapSound !== 'none') {
+      if (counter?.autoCountEnabled) {
+        hardwareTapRef.current();
+      } else if (counter?.soundEnabled && settings.tapSound !== 'none') {
         playSoundInstant(settings.tapSound);
       } else if (counter?.hapticsEnabled) {
         triggerTapHaptic('light');
@@ -226,12 +265,20 @@ export default function CountingScreen() {
     return () => clearInterval(timer);
   }, [
     counter?.pacingIntervalSec,
+    counter?.autoCountEnabled,
     counter?.soundEnabled,
     counter?.hapticsEnabled,
     settings.tapSound,
     lockMode,
     isPausedAtMala,
+    sessionPaused,
   ]);
+
+  useEffect(() => {
+    if (malaBannerCount === null) return;
+    const t = setTimeout(() => setMalaBannerCount(null), 2600);
+    return () => clearTimeout(t);
+  }, [malaBannerCount]);
 
   // Flush pending SQLite count writes and release audio on unmount
   useEffect(() => {
@@ -239,14 +286,21 @@ export default function CountingScreen() {
       void flushPendingWrites();
       stopDroneLoop();
       stopReferenceAudio();
-      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
       if (unlockIntervalRef.current) clearInterval(unlockIntervalRef.current);
+      if (holdDelayRef.current) clearTimeout(holdDelayRef.current);
+      if (holdRepeatRef.current) clearInterval(holdRepeatRef.current);
     };
   }, [flushPendingWrites]);
 
   // Timed Japa session countdown timer
   useEffect(() => {
-    if (countdownSecLeft === null || countdownSecLeft <= 0 || lockMode || isPausedAtMala) {
+    if (
+      countdownSecLeft === null ||
+      countdownSecLeft <= 0 ||
+      lockMode ||
+      isPausedAtMala ||
+      sessionPaused
+    ) {
       return;
     }
     const timer = setInterval(() => {
@@ -266,7 +320,14 @@ export default function CountingScreen() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [countdownSecLeft, lockMode, isPausedAtMala, settings.completionSound, counter?.hapticsEnabled]);
+  }, [
+    countdownSecLeft,
+    lockMode,
+    isPausedAtMala,
+    sessionPaused,
+    settings.completionSound,
+    counter?.hapticsEnabled,
+  ]);
 
   const progress = useMemo(() => {
     if (!counter) return deriveProgress(0, 108);
@@ -327,13 +388,36 @@ export default function CountingScreen() {
       void updateSettings({ tapAreaRatio: clamped });
     });
 
-  const performTap = (allowWhenLocked = false) => {
-    if (!counter || !id || (lockMode && !allowWhenLocked)) return;
+  const performTap = (allowWhenLocked = false, bypassDebounce = false) => {
+    if (!counter || !id || (lockMode && !allowWhenLocked) || (sessionPaused && !allowWhenLocked)) {
+      return;
+    }
 
+    const minDebounce = bypassDebounce ? 40 : Math.max(35, settings.tapDebounceMs ?? 60);
+    if (!canPassTapDebounce(id, minDebounce)) {
+      return;
+    }
+
+    const prevBead = progress.currentBead;
     const result = tapCounter(id);
     if (!result || result.blocked) return;
 
     setSessionCount((prev) => prev + result.actualDelta);
+
+    // Quarter / Half-Mala optional tick chime
+    const nextBead = result.progress.currentBead;
+    const quarterMarks =
+      result.progress.beadsPerMala >= 12
+        ? [
+            Math.round(result.progress.beadsPerMala * 0.25),
+            Math.round(result.progress.beadsPerMala * 0.5),
+            Math.round(result.progress.beadsPerMala * 0.75),
+          ]
+        : [];
+    const hitQuarterMark =
+      !result.malaCompletedNow &&
+      settings.quarterChimeEnabled &&
+      quarterMarks.some((m) => prevBead < m && nextBead >= m);
 
     // Instant <50ms tactile + sound feedback
     if (result.malaCompletedNow) {
@@ -357,11 +441,16 @@ export default function CountingScreen() {
       auraOpacity.set(withTiming(0, { duration: 700 }));
 
       setMalaBannerCount(result.progress.malasCompleted);
-      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
-      bannerTimerRef.current = setTimeout(() => setMalaBannerCount(null), 2600);
 
       if (result.milestoneHit) {
         setMilestoneReached(result.milestoneHit);
+      }
+    } else if (hitQuarterMark) {
+      if (counter.hapticsEnabled) {
+        triggerTapHaptic('heavy');
+      }
+      if (counter.soundEnabled) {
+        playSoundInstant('bowl');
       }
     } else {
       if (counter.hapticsEnabled) {
@@ -385,9 +474,42 @@ export default function CountingScreen() {
     rippleOpacity.set(withTiming(0, { duration: 240 }));
   };
 
-  const handleTap = () => {
-    performTap(false);
+  const clearHoldTimers = () => {
+    if (holdDelayRef.current) {
+      clearTimeout(holdDelayRef.current);
+      holdDelayRef.current = null;
+    }
+    if (holdRepeatRef.current) {
+      clearInterval(holdRepeatRef.current);
+      holdRepeatRef.current = null;
+    }
   };
+
+  const handleTap = () => {
+    if (settings.swipeToCount) return;
+    performTap(false);
+    if (settings.holdToRepeat && !lockMode && !sessionPaused) {
+      clearHoldTimers();
+      holdDelayRef.current = setTimeout(() => {
+        holdRepeatRef.current = setInterval(() => {
+          performTap(false, true);
+        }, 360);
+      }, 520);
+    }
+  };
+
+  const swipeCountGesture = Gesture.Pan()
+    .runOnJS(true)
+    .enabled(Boolean(settings.swipeToCount))
+    .onStart(() => {
+      swipeTriggered.set(false);
+    })
+    .onUpdate((e) => {
+      if (!swipeTriggered.get() && (e.translationY <= -32 || e.translationX >= 32)) {
+        swipeTriggered.set(true);
+        performTap(false, true);
+      }
+    });
 
   // Keep hardware key listener wired to the latest tap handler (works even in Pocket Lock Mode)
   useEffect(() => {
@@ -464,6 +586,19 @@ export default function CountingScreen() {
   }
 
   const counterColor = counter.color || palette.accent;
+  const sessionCpm = calculateCountsPerMinute(sessionCount, sessionSeconds);
+  const etaSeconds =
+    sessionCpm > 0 && progress.remainingInMala > 0
+      ? Math.round((progress.remainingInMala / sessionCpm) * 60)
+      : 0;
+  const sessionMalas = Math.floor(sessionCount / Math.max(1, progress.beadsPerMala));
+
+  const getMantraFontFamily = (sample: string) => {
+    if (settings.fontStyle === 'mono') {
+      return Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+    }
+    return getScriptFontFamily(sample, settings.fontStyle === 'sans' ? 'sans' : 'serif');
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
@@ -479,8 +614,17 @@ export default function CountingScreen() {
           </Pressable>
 
           <View style={styles.headerCenter}>
-            <Text style={[styles.counterName, { color: palette.text }]} numberOfLines={1}>
-              {counter.name}
+            <View style={styles.headerTitleRow}>
+              <View style={[styles.headerColorDot, { backgroundColor: counterColor }]} />
+              <Text style={[styles.counterName, { color: palette.text }]} numberOfLines={1}>
+                {counter.name}
+              </Text>
+              {counter.locked ? (
+                <Ionicons name="lock-closed" size={13} color={palette.textMuted} />
+              ) : null}
+            </View>
+            <Text style={[styles.headerClockText, { color: palette.textMuted }]} numberOfLines={1}>
+              {clockText}
             </Text>
           </View>
 
@@ -571,7 +715,7 @@ export default function CountingScreen() {
                           styles.mantraText,
                           {
                             color: palette.text,
-                            fontFamily: getScriptFontFamily(activeLine, 'serif'),
+                            fontFamily: getMantraFontFamily(activeLine),
                             fontSize: settings.mantraFontSize,
                             lineHeight: Math.round(settings.mantraFontSize * 1.42),
                           },
@@ -598,7 +742,7 @@ export default function CountingScreen() {
                       styles.mantraText,
                       {
                         color: palette.text,
-                        fontFamily: getScriptFontFamily(counter.mantraText, 'serif'),
+                        fontFamily: getMantraFontFamily(counter.mantraText),
                         fontSize: settings.mantraFontSize,
                         lineHeight: Math.round(settings.mantraFontSize * 1.42),
                       },
@@ -613,7 +757,7 @@ export default function CountingScreen() {
                   styles.mantraText,
                   {
                     color: palette.text,
-                    fontFamily: getScriptFontFamily(counter.mantraText, 'serif'),
+                    fontFamily: getMantraFontFamily(counter.mantraText),
                     fontSize: mantraDisplayFontSize,
                     lineHeight: Math.round(
                       mantraDisplayFontSize * (isMultiLineMantra ? 1.32 : 1.42)
@@ -727,7 +871,12 @@ export default function CountingScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('manual_edit_title')}
             onPress={() => {
+              if (counter.locked) {
+                Alert.alert(counter.name, 'Counter is locked. Unlock from Home or Edit to change count.');
+                return;
+              }
               setManualValue(String(counter.totalCount));
+              setJumpBeadValue(String(progress.currentBead));
               setManualModalOpen(true);
             }}
             style={styles.statCell}>
@@ -742,18 +891,20 @@ export default function CountingScreen() {
         </View>
 
         {/* Huge Instant Tap Surface */}
-        <View style={styles.tapPadWrap}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}. ${t('tap_to_count')}`}
-            onPressIn={handleTap}
-            style={[
-              styles.tapSurface,
-              {
-                backgroundColor: palette.surface,
-                borderColor: `${counterColor}2E`,
-              },
-            ]}>
+        <GestureDetector gesture={swipeCountGesture}>
+          <View style={styles.tapPadWrap}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}. ${t('tap_to_count')}`}
+              onPressIn={handleTap}
+              onPressOut={clearHoldTimers}
+              style={[
+                styles.tapSurface,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: `${counterColor}2E`,
+                },
+              ]}>
           {/* Subtle mala completion / timer completion banner */}
           {malaBannerCount !== null ? (
             <View
@@ -763,7 +914,9 @@ export default function CountingScreen() {
               ]}>
               <Ionicons name="sparkles" size={15} color={counterColor} />
               <Text style={[styles.malaToastText, { color: counterColor }]}>
-                {t('mala_complete_toast', { count: malaBannerCount })}
+                {counter.completionMessage
+                  ? `${t('mala_complete_toast', { count: malaBannerCount })} · ${counter.completionMessage}`
+                  : t('mala_complete_toast', { count: malaBannerCount })}
               </Text>
             </View>
           ) : timerDoneBanner ? (
@@ -862,6 +1015,22 @@ export default function CountingScreen() {
                         / {progress.beadsPerMala}
                       </Text>
                     </View>
+                    {etaSeconds > 0 ? (
+                      <Text style={[styles.etaText, { color: palette.textMuted }]}>
+                        ETA {formatDuration(etaSeconds)}
+                      </Text>
+                    ) : null}
+                    {counter.sittingTargetMalas ? (
+                      <View
+                        style={[
+                          styles.stepPill,
+                          { backgroundColor: `${counterColor}1A` },
+                        ]}>
+                        <Text style={[styles.stepPillText, { color: counterColor }]}>
+                          Set {sessionMalas}/{counter.sittingTargetMalas}
+                        </Text>
+                      </View>
+                    ) : null}
                     {counter.stepSize > 1 ? (
                       <View
                         style={[
@@ -903,6 +1072,22 @@ export default function CountingScreen() {
                         / {progress.beadsPerMala}
                       </Text>
                     </View>
+                    {etaSeconds > 0 ? (
+                      <Text style={[styles.etaText, { color: palette.textMuted }]}>
+                        ETA {formatDuration(etaSeconds)}
+                      </Text>
+                    ) : null}
+                    {counter.sittingTargetMalas ? (
+                      <View
+                        style={[
+                          styles.stepPill,
+                          { backgroundColor: `${counterColor}1A` },
+                        ]}>
+                        <Text style={[styles.stepPillText, { color: counterColor }]}>
+                          Set {sessionMalas}/{counter.sittingTargetMalas}
+                        </Text>
+                      </View>
+                    ) : null}
                     {counter.stepSize > 1 ? (
                       <View
                         style={[
@@ -920,28 +1105,42 @@ export default function CountingScreen() {
             </Animated.View>
           </View>
 
-          <Text style={[styles.tapHint, { color: palette.textMuted }]}>{t('tap_to_count')}</Text>
+          <Text style={[styles.tapHint, { color: palette.textMuted }]}>
+            {sessionPaused
+              ? 'Session paused — tap play above to resume'
+              : settings.swipeToCount
+                ? 'Swipe up or right to count'
+                : t('tap_to_count')}
+          </Text>
           </Pressable>
 
-          {/* Non-nested top HUD bar inside tap pad: live session telemetry + Drone/Pacing/Focus */}
+          {/* Non-nested top HUD bar inside tap pad: live session telemetry + Pause/Timer/Drone/Focus */}
           <View pointerEvents="box-none" style={styles.tapPadTopOverlay}>
-            <View
-              pointerEvents="none"
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={sessionPaused ? 'Resume session' : 'Pause session'}
+              onPress={() => setSessionPaused((p) => !p)}
               style={[
                 styles.sessionPill,
-                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                {
+                  backgroundColor: sessionPaused ? `${counterColor}1E` : palette.surfaceMuted,
+                  borderColor: sessionPaused ? `${counterColor}55` : palette.border,
+                },
               ]}>
               <SessionTimerCell
                 key={timerResetKey}
                 active={!lockMode && !isPausedAtMala}
+                paused={sessionPaused}
                 sessionCount={sessionCount}
+                seconds={sessionSeconds}
+                cpm={sessionCpm}
                 accentColor={counterColor}
                 textColor={palette.text}
                 mutedColor={palette.textMuted}
                 cpmUnit={t('cpm_unit')}
                 sessionLabel={t('session_label')}
               />
-            </View>
+            </Pressable>
             <View style={styles.tapPadTopActions}>
               {countdownSecLeft !== null ? (
                 <Pressable
@@ -1047,7 +1246,8 @@ export default function CountingScreen() {
               </Pressable>
             </View>
           ) : null}
-        </View>
+          </View>
+        </GestureDetector>
 
         {/* Futuristic Floating Action Dock */}
         {!fullScreen ? (
@@ -1071,9 +1271,26 @@ export default function CountingScreen() {
                 styles.dockAction,
                 { opacity: !canUndo ? 0.38 : pressed ? 0.7 : 1 },
               ]}>
-              <Ionicons name="arrow-undo-outline" size={20} color={palette.text} />
+              <Ionicons name="arrow-undo-outline" size={19} color={palette.text} />
               <Text style={[styles.dockLabel, { color: palette.textSecondary }]} numberOfLines={1}>
                 {t('undo')}
+              </Text>
+            </Pressable>
+
+            <View style={[styles.dockDivider, { backgroundColor: palette.border }]} />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Redo"
+              disabled={!canRedo}
+              onPress={() => redoLastTap(counter.id)}
+              style={({ pressed }) => [
+                styles.dockAction,
+                { opacity: !canRedo ? 0.38 : pressed ? 0.7 : 1 },
+              ]}>
+              <Ionicons name="arrow-redo-outline" size={19} color={palette.text} />
+              <Text style={[styles.dockLabel, { color: palette.textSecondary }]} numberOfLines={1}>
+                Redo
               </Text>
             </Pressable>
 
@@ -1087,7 +1304,7 @@ export default function CountingScreen() {
                 styles.dockAction,
                 { opacity: pressed ? 0.7 : 1 },
               ]}>
-              <Ionicons name="remove-circle-outline" size={20} color={palette.text} />
+              <Ionicons name="remove-circle-outline" size={19} color={palette.text} />
               <Text style={[styles.dockLabel, { color: palette.textSecondary }]} numberOfLines={1}>
                 -1
               </Text>
@@ -1106,9 +1323,9 @@ export default function CountingScreen() {
                 styles.dockAction,
                 { opacity: pressed ? 0.7 : 1 },
               ]}>
-              <Ionicons name="flash-outline" size={20} color={counterColor} />
+              <Ionicons name="flash-outline" size={19} color={counterColor} />
               <Text style={[styles.dockLabel, { color: counterColor }]} numberOfLines={1}>
-                +{counter.stepSize} {t('step_size_title')}
+                +{counter.stepSize}
               </Text>
             </Pressable>
 
@@ -1117,12 +1334,18 @@ export default function CountingScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('reset_mala')}
-              onPress={() => setConfirmResetMalaOpen(true)}
+              onPress={() => {
+                if (counter.locked) {
+                  Alert.alert(counter.name, 'Counter is locked. Unlock it before resetting.');
+                  return;
+                }
+                setConfirmResetMalaOpen(true);
+              }}
               style={({ pressed }) => [
                 styles.dockAction,
                 { opacity: pressed ? 0.7 : 1 },
               ]}>
-              <Ionicons name="refresh-outline" size={20} color={palette.textSecondary} />
+              <Ionicons name="refresh-outline" size={19} color={palette.textSecondary} />
               <Text style={[styles.dockLabel, { color: palette.textSecondary }]} numberOfLines={1}>
                 {t('reset')}
               </Text>
@@ -1288,6 +1511,114 @@ export default function CountingScreen() {
                   <Text style={[styles.segText, { color: palette.text }]}>A+</Text>
                 </Pressable>
               </View>
+            </View>
+
+            {/* Font Style */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>Font Style</Text>
+              <View style={styles.segmented}>
+                {(['serif', 'sans', 'mono'] as const).map((fs) => {
+                  const active = (settings.fontStyle ?? 'serif') === fs;
+                  return (
+                    <Pressable
+                      key={fs}
+                      onPress={() => void updateSettings({ fontStyle: fs })}
+                      style={[
+                        styles.segBtn,
+                        { backgroundColor: active ? counterColor : palette.surfaceMuted },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary, textTransform: 'capitalize' },
+                        ]}>
+                        {fs}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Night Dim Brightness */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>Night Dimmer</Text>
+              <View style={styles.segmented}>
+                {[0, 0.35, 0.6].map((dim) => {
+                  const active = Math.abs((settings.nightDimLevel ?? 0) - dim) < 0.05;
+                  return (
+                    <Pressable
+                      key={dim}
+                      onPress={() => void updateSettings({ nightDimLevel: dim })}
+                      style={[
+                        styles.segBtn,
+                        { backgroundColor: active ? counterColor : palette.surfaceMuted },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {dim === 0 ? 'Off' : `${Math.round(dim * 100)}%`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Tap Debounce Protection */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>Tap Debounce</Text>
+              <View style={styles.segmented}>
+                {[0, 60, 140, 220].map((ms) => {
+                  const active = (settings.tapDebounceMs ?? 60) === ms;
+                  return (
+                    <Pressable
+                      key={ms}
+                      onPress={() => void updateSettings({ tapDebounceMs: ms })}
+                      style={[
+                        styles.segBtn,
+                        { backgroundColor: active ? counterColor : palette.surfaceMuted },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {ms === 0 ? 'Off' : `${ms}ms`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>Quarter/Half Chimes (27/54)</Text>
+              <Switch
+                value={Boolean(settings.quarterChimeEnabled)}
+                onValueChange={(v) => void updateSettings({ quarterChimeEnabled: v })}
+                trackColor={{ true: counterColor }}
+              />
+            </View>
+
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>Swipe Gesture to Count</Text>
+              <Switch
+                value={Boolean(settings.swipeToCount)}
+                onValueChange={(v) => void updateSettings({ swipeToCount: v })}
+                trackColor={{ true: counterColor }}
+              />
+            </View>
+
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>Hold-to-Repeat</Text>
+              <Switch
+                value={Boolean(settings.holdToRepeat)}
+                onValueChange={(v) => void updateSettings({ holdToRepeat: v })}
+                trackColor={{ true: counterColor }}
+              />
             </View>
 
             <View style={styles.sheetRow}>
@@ -1462,6 +1793,10 @@ export default function CountingScreen() {
               <Pressable
                 onPress={() => {
                   setDisplaySheetOpen(false);
+                  if (counter.locked) {
+                    Alert.alert(counter.name, 'Counter is locked. Unlock it before resetting.');
+                    return;
+                  }
                   setConfirmResetMalaOpen(true);
                 }}
                 style={[styles.sheetActionBtn, { backgroundColor: palette.surfaceMuted }]}>
@@ -1472,6 +1807,10 @@ export default function CountingScreen() {
               <Pressable
                 onPress={() => {
                   setDisplaySheetOpen(false);
+                  if (counter.locked) {
+                    Alert.alert(counter.name, 'Counter is locked. Unlock it before resetting.');
+                    return;
+                  }
                   setConfirmResetAllOpen(true);
                 }}
                 style={[styles.sheetActionBtn, { backgroundColor: `${palette.danger}1F` }]}>
@@ -1517,6 +1856,65 @@ export default function CountingScreen() {
                 },
               ]}
             />
+            <View style={styles.presetWrap}>
+              <Pressable
+                onPress={() => {
+                  const cur = Math.max(0, parseInt(manualValue, 10) || 0);
+                  setManualValue(String(Math.max(0, cur - progress.beadsPerMala)));
+                }}
+                style={[styles.presetChip, { backgroundColor: palette.surfaceMuted }]}>
+                <Text style={[styles.presetChipText, { color: palette.text }]}>-1 Mala</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  const cur = Math.max(0, parseInt(manualValue, 10) || 0);
+                  setManualValue(String(cur + progress.beadsPerMala));
+                }}
+                style={[styles.presetChip, { backgroundColor: `${counterColor}1E` }]}>
+                <Text style={[styles.presetChipText, { color: counterColor }]}>+1 Mala</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  const cur = Math.max(0, parseInt(manualValue, 10) || 0);
+                  setManualValue(String(cur + progress.beadsPerMala * 5));
+                }}
+                style={[styles.presetChip, { backgroundColor: `${counterColor}1E` }]}>
+                <Text style={[styles.presetChipText, { color: counterColor }]}>+5 Malas</Text>
+              </Pressable>
+            </View>
+            <View style={styles.jumpRow}>
+              <Text style={[styles.modalDesc, { color: palette.textSecondary, flex: 1 }]}>
+                Jump to bead (0–{progress.beadsPerMala - 1}):
+              </Text>
+              <TextInput
+                value={jumpBeadValue}
+                onChangeText={setJumpBeadValue}
+                keyboardType="number-pad"
+                style={[
+                  styles.modalInput,
+                  {
+                    width: 82,
+                    paddingVertical: 8,
+                    textAlign: 'center',
+                    color: palette.text,
+                    borderColor: palette.border,
+                    backgroundColor: palette.surface,
+                  },
+                ]}
+              />
+              <Pressable
+                onPress={() => {
+                  const b = Math.max(
+                    0,
+                    Math.min(progress.beadsPerMala - 1, parseInt(jumpBeadValue, 10) || 0)
+                  );
+                  const baseMalasTotal = progress.malasCompleted * progress.beadsPerMala;
+                  setManualValue(String(baseMalasTotal + b));
+                }}
+                style={[styles.presetChip, { backgroundColor: `${counterColor}20` }]}>
+                <Text style={[styles.presetChipText, { color: counterColor }]}>Set</Text>
+              </Pressable>
+            </View>
             <View style={styles.modalBtns}>
               <Pressable
                 onPress={() => setManualModalOpen(false)}
@@ -1689,6 +2087,16 @@ export default function CountingScreen() {
           })();
         }}
       />
+
+      {(settings.nightDimLevel ?? 0) > 0 ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.nightDimOverlay,
+            { backgroundColor: `rgba(0, 0, 0, ${settings.nightDimLevel})` },
+          ]}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -1709,6 +2117,41 @@ const styles = StyleSheet.create({
   },
   headerCenter: {
     flex: 1,
+    alignItems: 'center',
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  headerColorDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  headerClockText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  etaText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
+  },
+  jumpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  nightDimOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 40,
   },
   counterName: {
     fontSize: 17,

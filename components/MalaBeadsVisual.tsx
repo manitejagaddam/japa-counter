@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Line } from 'react-native-svg';
 import { BeadStyle } from '@/types/japa';
 
 interface MalaBeadsVisualProps {
@@ -79,6 +79,30 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
           strokeWidth={1.6}
           fill="none"
         />
+
+        {/* Quarter (27, 81) and Half-Mala (54) Rim Markers */}
+        {visualCount >= 12
+          ? [0.25, 0.5, 0.75].map((frac) => {
+              const markerIdx = Math.round(visualCount * frac);
+              const angle = ((markerIdx + 0.5) / (visualCount + 1)) * 2 * Math.PI - Math.PI / 2;
+              const innerR = ringRadius + beadRadius + 2.5;
+              const outerR = innerR + (frac === 0.5 ? 6 : 4);
+              const passed = filledCount >= markerIdx;
+              return (
+                <Line
+                  key={frac}
+                  x1={center + innerR * Math.cos(angle)}
+                  y1={center + innerR * Math.sin(angle)}
+                  x2={center + outerR * Math.cos(angle)}
+                  y2={center + outerR * Math.sin(angle)}
+                  stroke={passed ? activeFill : trackColor}
+                  strokeWidth={frac === 0.5 ? 2 : 1.4}
+                  strokeLinecap="round"
+                  opacity={passed ? 0.9 : 0.6}
+                />
+              );
+            })
+          : null}
 
         {/* Sumero / Guru bead at 12 o'clock */}
         <Circle

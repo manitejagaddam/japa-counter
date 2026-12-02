@@ -121,10 +121,36 @@ describe('Japa Store Integration', () => {
     expect(fourth?.blocked).toBe(false);
     expect(fourth?.newTotalCount).toBe(4);
 
-    // Undo reverts back to 3
+    // Undo reverts back to 3, and Redo restores back to 4
     const undone = useJapaStore.getState().undoLastTap(created.id);
     expect(undone).toBe(true);
     expect(useJapaStore.getState().counters.find((c) => c.id === created.id)?.totalCount).toBe(3);
+
+    const redone = useJapaStore.getState().redoLastTap(created.id);
+    expect(redone).toBe(true);
+    expect(useJapaStore.getState().counters.find((c) => c.id === created.id)?.totalCount).toBe(4);
+
+    // Duplicate, lock, hide & delete+restore undo
+    const dup = await useJapaStore.getState().duplicateCounter(created.id);
+    expect(dup?.name).toBe('Shiva (Copy)');
+    expect(dup?.totalCount).toBe(0);
+
+    await useJapaStore.getState().toggleLockCounter(created.id);
+    expect(useJapaStore.getState().counters.find((c) => c.id === created.id)?.locked).toBe(true);
+
+    await useJapaStore.getState().toggleHideCounter(created.id);
+    expect(useJapaStore.getState().counters.find((c) => c.id === created.id)?.hidden).toBe(true);
+
+    const beforeDeleteLogs = useJapaStore
+      .getState()
+      .dailyLogs.filter((l) => l.counterId === created.id);
+    const beforeDeleteCounter = useJapaStore
+      .getState()
+      .counters.find((c) => c.id === created.id)!;
+    await useJapaStore.getState().deleteCounter(created.id);
+    expect(useJapaStore.getState().counters.find((c) => c.id === created.id)).toBeUndefined();
+    await useJapaStore.getState().restoreDeletedCounter(beforeDeleteCounter, beforeDeleteLogs);
+    expect(useJapaStore.getState().counters.find((c) => c.id === created.id)?.totalCount).toBe(4);
 
     // Create second counter & test reorderCounters with pin invariant
     const second = await useJapaStore.getState().createCounter({ name: 'Vishnu', pinned: true });

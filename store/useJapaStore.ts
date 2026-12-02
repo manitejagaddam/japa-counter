@@ -90,6 +90,7 @@ export interface JapaStoreState {
   settings: AppSettings;
   todayDate: string;
   undoStackByCounter: Record<string, number[]>;
+  redoStackByCounter: Record<string, number[]>;
   pausedAtMalaByCounter: Record<string, boolean>;
 
   initialize: () => Promise<void>;
@@ -99,15 +100,20 @@ export interface JapaStoreState {
   tapCounter: (counterId: string, customStep?: number) => TapIncrementResult | null;
   resumeFromMalaPause: (counterId: string) => void;
   undoLastTap: (counterId: string) => boolean;
+  redoLastTap: (counterId: string) => boolean;
   resetCurrentMala: (counterId: string) => void;
   resetCounterTotal: (counterId: string) => void;
   setCounterTotalCount: (counterId: string, exactTotal: number) => void;
   adjustCounterCount: (counterId: string, delta: number) => void;
 
   createCounter: (input: CounterInput) => Promise<Counter>;
+  duplicateCounter: (id: string) => Promise<Counter | null>;
   updateCounter: (id: string, patch: Partial<CounterInput> & { archived?: boolean }) => Promise<void>;
   deleteCounter: (id: string) => Promise<void>;
+  restoreDeletedCounter: (counter: Counter, logs: DailyLog[]) => Promise<void>;
   togglePinCounter: (id: string) => Promise<void>;
+  toggleLockCounter: (id: string) => Promise<void>;
+  toggleHideCounter: (id: string) => Promise<void>;
   toggleArchiveCounter: (id: string) => Promise<void>;
   reorderCounters: (orderedActiveIds: string[]) => Promise<void>;
 
@@ -134,6 +140,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
     settings: { ...DEFAULT_SETTINGS },
     todayDate: formatLocalDate(),
     undoStackByCounter: {},
+    redoStackByCounter: {},
     pausedAtMalaByCounter: {},
 
     initialize: async () => {
@@ -272,6 +279,10 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
           ...state.undoStackByCounter,
           [counterId]: nextStack,
         },
+        redoStackByCounter: {
+          ...state.redoStackByCounter,
+          [counterId]: [],
+        },
         pausedAtMalaByCounter: shouldPause
           ? { ...state.pausedAtMalaByCounter, [counterId]: true }
           : state.pausedAtMalaByCounter,
@@ -335,12 +346,17 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         dirtyLogKeys.add(logKey(counterId, localToday));
       }
 
+      const prevRedo = state.redoStackByCounter[counterId] ?? [];
       set({
         counters: nextCounters,
         dailyLogs: nextLogs,
         undoStackByCounter: {
           ...state.undoStackByCounter,
           [counterId]: stack.slice(0, -1),
+        },
+        redoStackByCounter: {
+          ...state.redoStackByCounter,
+          [counterId]: [...prevRedo.slice(-49), lastDelta],
         },
         pausedAtMalaByCounter: {
           ...state.pausedAtMalaByCounter,
@@ -349,6 +365,78 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       });
 
       dirtyCounterIds.add(counterId);
+      schedulePersist();
+      return true;
+    },
+
+    redoLastTap: (counterId) => {
+      const state = get();
+      const counterIdx = state.counters.findIndex((c) => c.id === counterId);
+      if (counterIdx === -1) return false;
+
+      const redoStack = state.redoStackByCounter[counterId] ?? [];
+      if (redoStack.length === 0) return false;
+
+      const nextDelta = redoStack[redoStack.length - 1];
+      const nextRedoStack = redoStack.slice(0, -1);
+
+      const counter = state.counters[counterIdx];
+      const localToday = formatLocalDate();
+      const existingLogIdx = state.dailyLogs.findIndex(
+        (l) => l.counterId === counterId && l.date === localToday
+      );
+      const existingLog = existingLogIdx >= 0 ? state.dailyLogs[existingLogIdx] : null;
+
+      const res = applyTapIncrement({
+        totalCount: counter.totalCount,
+        beadsPerMala: counter.beadsPerMala,
+        stepSize: nextDelta,
+        stopAtTarget: counter.stopAtTarget,
+        isPausedAtMala: false,
+        dailyLogCount: existingLog?.count ?? 0,
+        dailyLogMalas: existingLog?.malasCompleted ?? 0,
+        milestones: state.settings.milestones,
+      });
+
+      if (res.blocked) return false;
+
+      const nextCounters = [...state.counters];
+      nextCounters[counterIdx] = {
+        ...counter,
+        totalCount: res.newTotalCount,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const nextLogs = [...state.dailyLogs];
+      const updatedLog: DailyLog = {
+        counterId,
+        date: localToday,
+        count: res.newDailyLogCount,
+        malasCompleted: res.newDailyLogMalas,
+      };
+      if (existingLogIdx >= 0) {
+        nextLogs[existingLogIdx] = updatedLog;
+      } else {
+        nextLogs.unshift(updatedLog);
+      }
+
+      const prevUndo = state.undoStackByCounter[counterId] ?? [];
+      set({
+        counters: nextCounters,
+        dailyLogs: nextLogs,
+        todayDate: localToday,
+        undoStackByCounter: {
+          ...state.undoStackByCounter,
+          [counterId]: [...prevUndo.slice(-49), res.actualDelta],
+        },
+        redoStackByCounter: {
+          ...state.redoStackByCounter,
+          [counterId]: nextRedoStack,
+        },
+      });
+
+      dirtyCounterIds.add(counterId);
+      dirtyLogKeys.add(logKey(counterId, localToday));
       schedulePersist();
       return true;
     },
@@ -555,6 +643,15 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         sankalpaEndDate: input.sankalpaEndDate?.trim() || null,
         notes: input.notes?.trim() ?? '',
         namavaliMode: Boolean(input.namavaliMode),
+        category: input.category ?? 'universal',
+        locked: Boolean(input.locked),
+        hidden: Boolean(input.hidden),
+        sittingTargetMalas:
+          input.sittingTargetMalas && input.sittingTargetMalas >= 1
+            ? Math.floor(input.sittingTargetMalas)
+            : null,
+        completionMessage: input.completionMessage?.trim() || null,
+        autoCountEnabled: Boolean(input.autoCountEnabled),
       };
 
       if (counter.reminderEnabled) {
@@ -568,6 +665,44 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       }));
 
       return counter;
+    },
+
+    duplicateCounter: async (id) => {
+      const source = get().counters.find((c) => c.id === id);
+      if (!source) return null;
+      return get().createCounter({
+        name: `${source.name} (Copy)`,
+        mantraText: source.mantraText,
+        transliteration: source.transliteration,
+        meaning: source.meaning,
+        beadsPerMala: source.beadsPerMala,
+        totalCount: 0,
+        dailyGoalMalas: source.dailyGoalMalas,
+        color: source.color,
+        icon: source.icon,
+        pinned: false,
+        hapticsEnabled: source.hapticsEnabled,
+        soundEnabled: source.soundEnabled,
+        bellOnCompletion: source.bellOnCompletion,
+        stepSize: source.stepSize,
+        stopAtTarget: source.stopAtTarget,
+        pauseOnCompletion: source.pauseOnCompletion,
+        reminderEnabled: false,
+        reminderTime: source.reminderTime,
+        reminderMessage: source.reminderMessage,
+        pacingIntervalSec: source.pacingIntervalSec,
+        referenceAudioUri: source.referenceAudioUri,
+        sankalpaTargetCount: source.sankalpaTargetCount,
+        sankalpaEndDate: source.sankalpaEndDate,
+        notes: source.notes,
+        namavaliMode: source.namavaliMode,
+        category: source.category,
+        locked: false,
+        hidden: source.hidden,
+        sittingTargetMalas: source.sittingTargetMalas,
+        completionMessage: source.completionMessage,
+        autoCountEnabled: source.autoCountEnabled,
+      });
     },
 
     updateCounter: async (id, patch) => {
@@ -643,6 +778,21 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         notes: patch.notes !== undefined ? patch.notes.trim() : existing.notes,
         namavaliMode:
           patch.namavaliMode !== undefined ? patch.namavaliMode : existing.namavaliMode,
+        category: patch.category !== undefined ? patch.category : existing.category,
+        locked: patch.locked !== undefined ? patch.locked : existing.locked,
+        hidden: patch.hidden !== undefined ? patch.hidden : existing.hidden,
+        sittingTargetMalas:
+          patch.sittingTargetMalas !== undefined
+            ? patch.sittingTargetMalas && patch.sittingTargetMalas >= 1
+              ? Math.floor(patch.sittingTargetMalas)
+              : null
+            : existing.sittingTargetMalas,
+        completionMessage:
+          patch.completionMessage !== undefined
+            ? patch.completionMessage?.trim() || null
+            : existing.completionMessage,
+        autoCountEnabled:
+          patch.autoCountEnabled !== undefined ? patch.autoCountEnabled : existing.autoCountEnabled,
         updatedAt: new Date().toISOString(),
       };
 
@@ -668,10 +818,41 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       }));
     },
 
+    restoreDeletedCounter: async (counter, logs) => {
+      await get().flushPendingWrites();
+      const restored: Counter = { ...counter, notificationId: null };
+      await saveCounter(restored);
+      if (logs.length > 0) {
+        await persistCountBatch(
+          [{ id: restored.id, totalCount: restored.totalCount, updatedAt: restored.updatedAt }],
+          logs
+        );
+      }
+      set((state) => ({
+        counters: sortCounters([...state.counters.filter((c) => c.id !== restored.id), restored]),
+        dailyLogs: [
+          ...state.dailyLogs.filter((l) => l.counterId !== restored.id),
+          ...logs,
+        ],
+      }));
+    },
+
     togglePinCounter: async (id) => {
       const target = get().counters.find((c) => c.id === id);
       if (!target) return;
       await get().updateCounter(id, { pinned: !target.pinned });
+    },
+
+    toggleLockCounter: async (id) => {
+      const target = get().counters.find((c) => c.id === id);
+      if (!target) return;
+      await get().updateCounter(id, { locked: !target.locked });
+    },
+
+    toggleHideCounter: async (id) => {
+      const target = get().counters.find((c) => c.id === id);
+      if (!target) return;
+      await get().updateCounter(id, { hidden: !target.hidden });
     },
 
     toggleArchiveCounter: async (id) => {
@@ -746,6 +927,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         dailyLogs,
         settings,
         undoStackByCounter: {},
+        redoStackByCounter: {},
         pausedAtMalaByCounter: {},
       });
       return counters.length;
@@ -767,6 +949,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         dailyLogs: [],
         settings: freshSettings,
         undoStackByCounter: {},
+        redoStackByCounter: {},
         pausedAtMalaByCounter: {},
       });
     },

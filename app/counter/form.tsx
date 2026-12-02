@@ -70,6 +70,14 @@ export default function CounterFormScreen() {
     existing?.pauseOnCompletion ?? false
   );
   const [namavaliMode, setNamavaliMode] = useState(existing?.namavaliMode ?? false);
+  const [category, setCategory] = useState(existing?.category ?? 'universal');
+  const [locked, setLocked] = useState(existing?.locked ?? false);
+  const [hidden, setHidden] = useState(existing?.hidden ?? false);
+  const [sittingTargetText, setSittingTargetText] = useState(
+    existing?.sittingTargetMalas ? String(existing.sittingTargetMalas) : ''
+  );
+  const [completionMessage, setCompletionMessage] = useState(existing?.completionMessage ?? '');
+  const [autoCountEnabled, setAutoCountEnabled] = useState(existing?.autoCountEnabled ?? false);
   const [sankalpaTargetText, setSankalpaTargetText] = useState(
     existing?.sankalpaTargetCount ? String(existing.sankalpaTargetCount) : ''
   );
@@ -95,6 +103,9 @@ export default function CounterFormScreen() {
   const parsedGoal = dailyGoalText.trim() ? Math.max(1, parseInt(dailyGoalText, 10) || 1) : null;
   const parsedStep = Math.max(1, parseInt(stepSizeText, 10) || 1);
   const parsedPacing = pacingText.trim() ? Math.max(1, parseInt(pacingText, 10) || 1) : null;
+  const parsedSitting = sittingTargetText.trim()
+    ? Math.max(1, parseInt(sittingTargetText, 10) || 1)
+    : null;
   const parsedSankalpa = sankalpaTargetText.trim()
     ? Math.max(1, parseInt(sankalpaTargetText, 10) || 1)
     : null;
@@ -132,6 +143,12 @@ export default function CounterFormScreen() {
       sankalpaEndDate: sankalpaEndDate.trim() || null,
       notes,
       namavaliMode,
+      category,
+      locked,
+      hidden,
+      sittingTargetMalas: parsedSitting,
+      completionMessage: completionMessage.trim() || null,
+      autoCountEnabled,
     }),
     [
       existing?.id,
@@ -155,6 +172,12 @@ export default function CounterFormScreen() {
       sankalpaEndDate,
       notes,
       namavaliMode,
+      category,
+      locked,
+      hidden,
+      parsedSitting,
+      completionMessage,
+      autoCountEnabled,
       stopAtTarget,
       pauseOnCompletion,
       reminderEnabled,
@@ -264,6 +287,12 @@ export default function CounterFormScreen() {
         sankalpaEndDate: sankalpaEndDate.trim() || null,
         notes,
         namavaliMode,
+        category,
+        locked,
+        hidden,
+        sittingTargetMalas: parsedSitting,
+        completionMessage: completionMessage.trim() || null,
+        autoCountEnabled,
       };
 
       if (isEditing && existing) {
@@ -296,10 +325,10 @@ export default function CounterFormScreen() {
           {isEditing ? t('edit_counter') : t('create_counter')}
         </Text>
         <Pressable
-          disabled={saving}
+          disabled={saving || (isEditing && locked)}
           hitSlop={8}
           onPress={() => void handleSave()}
-          style={[styles.saveBtn, { backgroundColor: color }]}>
+          style={[styles.saveBtn, { backgroundColor: color, opacity: isEditing && locked ? 0.45 : 1 }]}>
           <Text style={styles.saveBtnText} maxFontSizeMultiplier={1.2}>
             {t('save')}
           </Text>
@@ -345,6 +374,26 @@ export default function CounterFormScreen() {
           {errorMsg ? (
             <View style={[styles.errorBox, { backgroundColor: `${palette.danger}1F` }]}>
               <Text style={[styles.errorText, { color: palette.danger }]}>{errorMsg}</Text>
+            </View>
+          ) : null}
+
+          {isEditing && locked ? (
+            <View
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: `${palette.warning}1E`,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                },
+              ]}>
+              <Text style={[styles.errorText, { color: palette.warning, flex: 1 }]}>
+                Counter locked against accidental edits
+              </Text>
+              <Pressable onPress={() => setLocked(false)}>
+                <Text style={[styles.errorText, { color }]}>Unlock</Text>
+              </Pressable>
             </View>
           ) : null}
 
@@ -542,6 +591,45 @@ export default function CounterFormScreen() {
                 );
               })}
             </View>
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              Deity / Category Tag
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.libraryLangRow}>
+              {[
+                'universal',
+                'shiva',
+                'vishnu',
+                'devi',
+                'ganesha',
+                'hanuman',
+                'buddhist',
+                'sikh',
+                'custom',
+              ].map((cat) => {
+                const active = category === cat;
+                return (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setCategory(cat)}
+                    style={[
+                      styles.libraryLangPill,
+                      { backgroundColor: active ? color : palette.surfaceMuted },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.libraryLangText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary, textTransform: 'capitalize' },
+                      ]}>
+                      {cat}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
 
           {/* Per-Counter Settings */}
@@ -642,6 +730,53 @@ export default function CounterFormScreen() {
             </View>
 
             <View style={styles.switchRow}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={[styles.switchLabel, { color: palette.text, paddingRight: 0 }]}>
+                  Auto-Count at Tempo Beat
+                </Text>
+                <Text style={[styles.hintText, { color: palette.textMuted }]}>
+                  Automatically increments +1 every pacing interval
+                </Text>
+              </View>
+              <Switch
+                value={autoCountEnabled}
+                onValueChange={setAutoCountEnabled}
+                trackColor={{ true: color }}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                Set Target (Malas / Sitting)
+              </Text>
+              <TextInput
+                value={sittingTargetText}
+                onChangeText={setSittingTargetText}
+                keyboardType="number-pad"
+                placeholder="e.g. 3"
+                placeholderTextColor={palette.textMuted}
+                style={[
+                  styles.smallNumInput,
+                  { width: 78, color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                ]}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                Lock Counter (Prevent Edit/Reset)
+              </Text>
+              <Switch value={locked} onValueChange={setLocked} trackColor={{ true: color }} />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: palette.text }]}>
+                Hide Counter (Private)
+              </Text>
+              <Switch value={hidden} onValueChange={setHidden} trackColor={{ true: color }} />
+            </View>
+
+            <View style={styles.switchRow}>
               <Text style={[styles.switchLabel, { color: palette.text }]}>
                 {t('ref_audio_label')}
               </Text>
@@ -730,6 +865,20 @@ export default function CounterFormScreen() {
               value={sankalpaEndDate}
               onChangeText={setSankalpaEndDate}
               placeholder="2026-12-31"
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+              ]}
+            />
+
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+              Mala Completion Blessing
+            </Text>
+            <TextInput
+              value={completionMessage}
+              onChangeText={setCompletionMessage}
+              placeholder="e.g. Om Shanti! Offered with devotion."
               placeholderTextColor={palette.textMuted}
               style={[
                 styles.input,
