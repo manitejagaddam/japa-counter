@@ -62,11 +62,15 @@ interface SessionTimerCellProps {
 const SessionTimerCell = React.memo(function SessionTimerCell({
   active,
   sessionCount,
+  accentColor,
   textColor,
   mutedColor,
   cpmUnit,
-  paceLabel,
-}: SessionTimerCellProps) {
+  sessionLabel,
+}: Omit<SessionTimerCellProps, 'paceLabel'> & {
+  accentColor: string;
+  sessionLabel: string;
+}) {
   const [seconds, setSeconds] = useState(0);
 
   useEffect(() => {
@@ -80,12 +84,20 @@ const SessionTimerCell = React.memo(function SessionTimerCell({
   const cpm = calculateCountsPerMinute(sessionCount, seconds);
 
   return (
-    <View style={styles.statCell}>
-      <Text style={[styles.statVal, { color: textColor }]}>
-        {formatDuration(seconds)}
+    <View style={styles.sessionPillInner}>
+      <View
+        style={[
+          styles.sessionDot,
+          { backgroundColor: sessionCount > 0 && active ? accentColor : mutedColor },
+        ]}
+      />
+      <Text style={[styles.sessionPillText, { color: textColor }]}>
+        {sessionLabel}: {sessionCount}
       </Text>
-      <Text style={[styles.statLbl, { color: mutedColor }]}>
-        {cpm > 0 ? `${cpm}${cpmUnit}` : paceLabel}
+      <Text style={[styles.sessionPillSep, { color: mutedColor }]}>•</Text>
+      <Text style={[styles.sessionPillText, { color: mutedColor }]}>
+        {formatDuration(seconds)}
+        {cpm > 0 ? ` (${cpm}${cpmUnit})` : ''}
       </Text>
     </View>
   );
@@ -98,7 +110,6 @@ export default function CountingScreen() {
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const isNarrowPhone = width < 380;
 
   const counter = useJapaStore((s) => s.counters.find((c) => c.id === id));
   const todayCount = useJapaStore(
@@ -439,15 +450,6 @@ export default function CountingScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Focus mode"
-              hitSlop={4}
-              onPress={() => setFullScreen(true)}
-              style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
-              <Ionicons name="expand-outline" size={19} color={palette.textSecondary} />
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
               accessibilityLabel="Display options"
               hitSlop={4}
               onPress={() => setDisplaySheetOpen(true)}
@@ -638,7 +640,7 @@ export default function CountingScreen() {
 
       {/* Lower: Huge Tap Area + Visual Mala / Ring + Stats */}
       <View style={[styles.lowerZone, { flex: activeTapRatio }]}>
-        {/* Stats Bar */}
+        {/* Futuristic 3-Metric HUD */}
         <View
           style={[
             styles.statsStrip,
@@ -649,14 +651,7 @@ export default function CountingScreen() {
               {progress.malasCompleted}
             </Text>
             <Text style={[styles.statLbl, { color: palette.textMuted }]}>
-              {t('malas_label')}
-            </Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
-          <View style={styles.statCell}>
-            <Text style={[styles.statVal, { color: palette.text }]}>{counter.totalCount}</Text>
-            <Text style={[styles.statLbl, { color: palette.textMuted }]}>
-              {t('total_label')}
+              {progress.malasCompleted === 1 ? t('mala_label') : t('malas_label')}
             </Text>
           </View>
           <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
@@ -667,22 +662,22 @@ export default function CountingScreen() {
             </Text>
           </View>
           <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
-          <View style={styles.statCell}>
-            <Text style={[styles.statVal, { color: palette.text }]}>{sessionCount}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('manual_edit_title')}
+            onPress={() => {
+              setManualValue(String(counter.totalCount));
+              setManualModalOpen(true);
+            }}
+            style={styles.statCell}>
+            <View style={styles.statEditableRow}>
+              <Text style={[styles.statVal, { color: palette.text }]}>{counter.totalCount}</Text>
+              <Ionicons name="pencil" size={11} color={palette.textMuted} />
+            </View>
             <Text style={[styles.statLbl, { color: palette.textMuted }]}>
-              {t('session_label')}
+              {t('total_label')}
             </Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
-          <SessionTimerCell
-            key={timerResetKey}
-            active={!lockMode && !isPausedAtMala}
-            sessionCount={sessionCount}
-            textColor={palette.text}
-            mutedColor={palette.textMuted}
-            cpmUnit={t('cpm_unit')}
-            paceLabel={t('pace_label')}
-          />
+          </Pressable>
         </View>
 
         {/* Huge Instant Tap Surface */}
@@ -695,9 +690,23 @@ export default function CountingScreen() {
               styles.tapSurface,
               {
                 backgroundColor: palette.surface,
-                borderColor: palette.border,
+                borderColor: `${counterColor}2E`,
               },
             ]}>
+            {/* Ambient subtle halo */}
+            <View
+              pointerEvents="none"
+              style={[
+                styles.ambientHalo,
+                {
+                  width: ringSize * 0.88,
+                  height: ringSize * 0.88,
+                  borderRadius: (ringSize * 0.88) / 2,
+                  backgroundColor: `${counterColor}0B`,
+                  borderColor: `${counterColor}1A`,
+                },
+              ]}
+            />
           {/* Subtle mala completion banner */}
           {malaBannerCount !== null ? (
             <View
@@ -765,13 +774,15 @@ export default function CountingScreen() {
                       ]}>
                       {progress.currentBead}
                     </Text>
-                    <Text
-                      style={[
-                        styles.beadTarget,
-                        { color: palette.textMuted, fontSize: targetFontSize },
-                      ]}>
-                      / {progress.beadsPerMala}
-                    </Text>
+                    <View style={[styles.beadTargetPill, { backgroundColor: palette.surfaceMuted }]}>
+                      <Text
+                        style={[
+                          styles.beadTarget,
+                          { color: palette.textSecondary, fontSize: targetFontSize },
+                        ]}>
+                        / {progress.beadsPerMala}
+                      </Text>
+                    </View>
                     {counter.stepSize > 1 ? (
                       <View
                         style={[
@@ -804,13 +815,15 @@ export default function CountingScreen() {
                       ]}>
                       {progress.currentBead}
                     </Text>
-                    <Text
-                      style={[
-                        styles.beadTarget,
-                        { color: palette.textMuted, fontSize: targetFontSize },
-                      ]}>
-                      / {progress.beadsPerMala}
-                    </Text>
+                    <View style={[styles.beadTargetPill, { backgroundColor: palette.surfaceMuted }]}>
+                      <Text
+                        style={[
+                          styles.beadTarget,
+                          { color: palette.textSecondary, fontSize: targetFontSize },
+                        ]}>
+                        / {progress.beadsPerMala}
+                      </Text>
+                    </View>
                     {counter.stepSize > 1 ? (
                       <View
                         style={[
@@ -830,6 +843,40 @@ export default function CountingScreen() {
 
           <Text style={[styles.tapHint, { color: palette.textMuted }]}>{t('tap_to_count')}</Text>
           </Pressable>
+
+          {/* Non-nested top HUD bar inside tap pad: live session telemetry + Focus trigger */}
+          <View pointerEvents="box-none" style={styles.tapPadTopOverlay}>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.sessionPill,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              <SessionTimerCell
+                key={timerResetKey}
+                active={!lockMode && !isPausedAtMala}
+                sessionCount={sessionCount}
+                accentColor={counterColor}
+                textColor={palette.text}
+                mutedColor={palette.textMuted}
+                cpmUnit={t('cpm_unit')}
+                sessionLabel={t('session_label')}
+              />
+            </View>
+            {!fullScreen ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Focus mode"
+                hitSlop={8}
+                onPress={() => setFullScreen(true)}
+                style={[
+                  styles.focusMiniBtn,
+                  { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                ]}>
+                <Ionicons name="expand-outline" size={16} color={palette.textSecondary} />
+              </Pressable>
+            ) : null}
+          </View>
 
           {/* Pause / Stop at Target Overlay */}
           {isPausedAtMala ? (
@@ -856,113 +903,84 @@ export default function CountingScreen() {
           ) : null}
         </View>
 
-        {/* Bottom Controls Bar (mirrors cleanly in Left-Handed mode) */}
+        {/* Futuristic Floating Action Dock */}
         {!fullScreen ? (
           <View
             style={[
-              styles.controlsRow,
-              settings.leftHandedMode && styles.controlsRowMirrored,
+              styles.dockBar,
+              settings.leftHandedMode && styles.dockBarMirrored,
+              {
+                backgroundColor: palette.isDark
+                  ? 'rgba(22, 22, 26, 0.94)'
+                  : palette.surfaceElevated,
+                borderColor: palette.border,
+              },
             ]}>
-            {/* Primary thumb cluster */}
-            <View style={styles.controlCluster}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('undo')}
-                disabled={!canUndo}
-                onPress={() => undoLastTap(counter.id)}
-                style={[
-                  styles.ctrlBtn,
-                  isNarrowPhone && styles.ctrlBtnCompact,
-                  {
-                    backgroundColor: palette.surface,
-                    borderColor: palette.border,
-                    opacity: canUndo ? 1 : 0.45,
-                  },
-                ]}>
-                <Ionicons name="arrow-undo" size={18} color={palette.text} />
-                {!isNarrowPhone ? (
-                  <Text style={[styles.ctrlLabel, { color: palette.textSecondary }]}>
-                    {t('undo')}
-                  </Text>
-                ) : null}
-              </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('undo')}
+              disabled={!canUndo}
+              onPress={() => undoLastTap(counter.id)}
+              style={({ pressed }) => [
+                styles.dockAction,
+                { opacity: !canUndo ? 0.38 : pressed ? 0.7 : 1 },
+              ]}>
+              <Ionicons name="arrow-undo-outline" size={20} color={palette.text} />
+              <Text style={[styles.dockLabel, { color: palette.textSecondary }]} numberOfLines={1}>
+                {t('undo')}
+              </Text>
+            </Pressable>
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Decrement 1"
-                onPress={() => adjustCounterCount(counter.id, -1)}
-                style={[
-                  styles.ctrlBtnSmall,
-                  isNarrowPhone && styles.ctrlBtnSmallCompact,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <Ionicons name="remove" size={20} color={palette.text} />
-              </Pressable>
+            <View style={[styles.dockDivider, { backgroundColor: palette.border }]} />
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Increment 1"
-                onPress={() => handleTap()}
-                style={[
-                  styles.ctrlBtnSmall,
-                  isNarrowPhone && styles.ctrlBtnSmallCompact,
-                  { backgroundColor: `${counterColor}20`, borderColor: counterColor },
-                ]}>
-                <Ionicons name="add" size={20} color={counterColor} />
-              </Pressable>
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Decrement 1"
+              onPress={() => adjustCounterCount(counter.id, -1)}
+              style={({ pressed }) => [
+                styles.dockAction,
+                { opacity: pressed ? 0.7 : 1 },
+              ]}>
+              <Ionicons name="remove-circle-outline" size={20} color={palette.text} />
+              <Text style={[styles.dockLabel, { color: palette.textSecondary }]} numberOfLines={1}>
+                -1
+              </Text>
+            </Pressable>
 
-            {/* Secondary cluster */}
-            <View style={[styles.controlCluster, isNarrowPhone && styles.controlClusterCompact]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('step_size_title')}
-                onPress={() => {
-                  setCustomStepInput(String(counter.stepSize));
-                  setStepModalOpen(true);
-                }}
-                style={[
-                  styles.ctrlBtn,
-                  isNarrowPhone && styles.ctrlBtnCompact,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <Text style={[styles.ctrlValue, { color: counterColor }]}>
-                  +{counter.stepSize}
-                </Text>
-                {!isNarrowPhone ? (
-                  <Text style={[styles.ctrlLabel, { color: palette.textSecondary }]}>
-                    {t('step_size_title')}
-                  </Text>
-                ) : null}
-              </Pressable>
+            <View style={[styles.dockDivider, { backgroundColor: palette.border }]} />
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('manual_edit_title')}
-                onPress={() => {
-                  setManualValue(String(counter.totalCount));
-                  setManualModalOpen(true);
-                }}
-                style={[
-                  styles.ctrlBtnSmall,
-                  isNarrowPhone && styles.ctrlBtnSmallCompact,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <Ionicons name="create-outline" size={19} color={palette.text} />
-              </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('step_size_title')}
+              onPress={() => {
+                setCustomStepInput(String(counter.stepSize));
+                setStepModalOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.dockAction,
+                { opacity: pressed ? 0.7 : 1 },
+              ]}>
+              <Ionicons name="flash-outline" size={20} color={counterColor} />
+              <Text style={[styles.dockLabel, { color: counterColor }]} numberOfLines={1}>
+                +{counter.stepSize} {t('step_size_title')}
+              </Text>
+            </Pressable>
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('reset_mala')}
-                onPress={() => setConfirmResetMalaOpen(true)}
-                style={[
-                  styles.ctrlBtnSmall,
-                  isNarrowPhone && styles.ctrlBtnSmallCompact,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <Ionicons name="refresh-outline" size={19} color={palette.textSecondary} />
-              </Pressable>
-            </View>
+            <View style={[styles.dockDivider, { backgroundColor: palette.border }]} />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('reset_mala')}
+              onPress={() => setConfirmResetMalaOpen(true)}
+              style={({ pressed }) => [
+                styles.dockAction,
+                { opacity: pressed ? 0.7 : 1 },
+              ]}>
+              <Ionicons name="refresh-outline" size={20} color={palette.textSecondary} />
+              <Text style={[styles.dockLabel, { color: palette.textSecondary }]} numberOfLines={1}>
+                {t('reset')}
+              </Text>
+            </Pressable>
           </View>
         ) : null}
       </View>
@@ -1652,22 +1670,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   statVal: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
+  statEditableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
   statLbl: {
-    fontSize: 11,
+    fontSize: 11.5,
+    fontWeight: '600',
     marginTop: 2,
   },
   statDivider: {
     width: 1,
-    height: 24,
+    height: 26,
   },
   tapPadWrap: {
     flex: 1,
     position: 'relative',
-    marginVertical: 6,
+    marginVertical: 8,
   },
   tapSurface: {
     flex: 1,
@@ -1675,8 +1699,55 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 26,
+    paddingTop: 42,
+    paddingBottom: 12,
+    borderRadius: 28,
+    borderWidth: 1,
+  },
+  tapPadTopOverlay: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 8,
+  },
+  sessionPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  sessionPillInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sessionDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  sessionPillText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  sessionPillSep: {
+    fontSize: 11,
+  },
+  focusMiniBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ambientHalo: {
+    position: 'absolute',
     borderWidth: 1,
   },
   visualContainer: {
@@ -1693,6 +1764,7 @@ const styles = StyleSheet.create({
   beadCenter: {
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
   beadCountHero: {
     fontSize: 54,
@@ -1700,9 +1772,14 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     lineHeight: 60,
   },
+  beadTargetPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
   beadTarget: {
-    fontSize: 18,
-    fontWeight: '500',
+    fontSize: 16,
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   stepPill: {
@@ -1766,55 +1843,36 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
-  controlsRow: {
+  dockBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    borderRadius: 28,
+    borderWidth: 1,
+    height: 58,
+    paddingHorizontal: 6,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
   },
-  controlsRowMirrored: {
+  dockBarMirrored: {
     flexDirection: 'row-reverse',
   },
-  controlCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  controlClusterCompact: {
-    gap: 6,
-  },
-  ctrlBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minHeight: 46,
-    paddingHorizontal: 12,
-    borderRadius: 15,
-    borderWidth: 1,
-  },
-  ctrlBtnCompact: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-  },
-  ctrlBtnSmall: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    borderWidth: 1,
+  dockAction: {
+    flex: 1,
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 2,
   },
-  ctrlBtnSmallCompact: {
-    width: 44,
-    height: 44,
-  },
-  ctrlValue: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  ctrlLabel: {
-    fontSize: 12,
+  dockLabel: {
+    fontSize: 11,
     fontWeight: '600',
+  },
+  dockDivider: {
+    width: 1,
+    height: 26,
   },
   lockOverlay: {
     position: 'absolute',

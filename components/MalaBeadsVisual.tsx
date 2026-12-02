@@ -76,7 +76,7 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
           cy={center}
           r={ringRadius}
           stroke={trackColor}
-          strokeWidth={1.25}
+          strokeWidth={1.6}
           fill="none"
         />
 
@@ -84,10 +84,17 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
         <Circle
           cx={center}
           cy={guruY}
+          r={beadRadius + 4.8}
+          fill={activeFill}
+          opacity={filledCount === 0 ? 0.22 : 0.12}
+        />
+        <Circle
+          cx={center}
+          cy={guruY}
           r={beadRadius + 2.8}
           fill={filledCount === 0 ? activeFill : trackColor}
           stroke={rimColor}
-          strokeWidth={1.5}
+          strokeWidth={1.6}
         />
 
         {/* Individual Mala Beads */}
@@ -95,16 +102,26 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
           const isCompleted = b.idx <= filledCount;
           const isCurrent = b.idx === filledCount;
           return (
-            <Circle
-              key={b.idx}
-              cx={b.cx}
-              cy={b.cy}
-              r={isCurrent ? beadRadius + 1.8 : beadRadius}
-              fill={isCompleted ? activeFill : idleFill}
-              stroke={mat ? rimColor : undefined}
-              strokeWidth={mat ? (isCurrent ? 1.1 : 0.45) : 0}
-              opacity={isCurrent ? 1 : isCompleted ? 0.92 : 0.65}
-            />
+            <React.Fragment key={b.idx}>
+              {isCurrent ? (
+                <Circle
+                  cx={b.cx}
+                  cy={b.cy}
+                  r={beadRadius + 5.2}
+                  fill={activeFill}
+                  opacity={0.24}
+                />
+              ) : null}
+              <Circle
+                cx={b.cx}
+                cy={b.cy}
+                r={isCurrent ? beadRadius + 2.1 : beadRadius}
+                fill={isCompleted ? activeFill : idleFill}
+                stroke={mat ? rimColor : undefined}
+                strokeWidth={mat ? (isCurrent ? 1.2 : 0.45) : 0}
+                opacity={isCurrent ? 1 : isCompleted ? 0.96 : 0.52}
+              />
+            </React.Fragment>
           );
         })}
       </Svg>
