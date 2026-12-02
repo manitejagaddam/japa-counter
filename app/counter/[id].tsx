@@ -188,10 +188,10 @@ export default function CountingScreen() {
       }
 
       // Subtle celebratory aura pulse
-      auraScale.value = 0.92;
-      auraOpacity.value = 0.7;
-      auraScale.value = withTiming(1.16, { duration: 680, easing: Easing.out(Easing.cubic) });
-      auraOpacity.value = withTiming(0, { duration: 700 });
+      auraScale.set(0.92);
+      auraOpacity.set(0.7);
+      auraScale.set(withTiming(1.16, { duration: 680, easing: Easing.out(Easing.cubic) }));
+      auraOpacity.set(withTiming(0, { duration: 700 }));
 
       setMalaBannerCount(result.progress.malasCompleted);
       if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
@@ -210,14 +210,16 @@ export default function CountingScreen() {
     }
 
     // Smooth bead press animation
-    tapScale.value = withSequence(
-      withTiming(0.955, { duration: 55 }),
-      withSpring(1, { damping: 14, stiffness: 320 })
+    tapScale.set(
+      withSequence(
+        withTiming(0.955, { duration: 55 }),
+        withSpring(1, { damping: 14, stiffness: 320 })
+      )
     );
-    rippleScale.value = 0.88;
-    rippleOpacity.value = 0.25;
-    rippleScale.value = withTiming(1.08, { duration: 240, easing: Easing.out(Easing.quad) });
-    rippleOpacity.value = withTiming(0, { duration: 240 });
+    rippleScale.set(0.88);
+    rippleOpacity.set(0.25);
+    rippleScale.set(withTiming(1.08, { duration: 240, easing: Easing.out(Easing.quad) }));
+    rippleOpacity.set(withTiming(0, { duration: 240 }));
   }, [
     counter,
     id,
@@ -1302,7 +1304,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   lockOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: 'rgba(10, 10, 12, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',

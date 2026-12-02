@@ -31,7 +31,7 @@ export default function TabsLayout() {
         options={{
           title: t('tab_counters'),
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="radio-button-on-outline" size={size} color={color} />
+            <Ionicons name="radio-button-on-outline" size={size} color={String(color)} />
           ),
         }}
       />
@@ -40,7 +40,7 @@ export default function TabsLayout() {
         options={{
           title: t('tab_stats'),
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="bar-chart-outline" size={size} color={color} />
+            <Ionicons name="bar-chart-outline" size={size} color={String(color)} />
           ),
         }}
       />
@@ -49,7 +49,7 @@ export default function TabsLayout() {
         options={{
           title: t('tab_settings'),
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings-outline" size={size} color={color} />
+            <Ionicons name="settings-outline" size={size} color={String(color)} />
           ),
         }}
       />

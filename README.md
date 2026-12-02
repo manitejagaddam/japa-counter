@@ -1,56 +1,85 @@
-# Welcome to your Expo app 👋
+# Japa Counter (108-Bead Mala App)
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A calm, offline-first React Native + Expo mobile app for counting mantra chants on a 108-bead mala (with customizable bead counts, unlimited counters, Devanagari typography, daily streaks, reminders, and local JSON backup).
 
-## Get started
+## Features
 
-1. Install dependencies
+- **Unlimited Counters**: Track separate mantra practices independently, each with its own count, completed malas, step size, daily goal, color, symbol, and daily reminder.
+- **100% Offline & Private**: All data is stored locally on-device in SQLite (`expo-sqlite`). No accounts, no backend, no analytics.
+- **Optimized Counting Screen**:
+  - Prominent Devanagari/script mantra display (`Noto Serif Devanagari` / `Noto Sans Devanagari`) with adjustable font size and toggles for transliteration and meaning.
+  - Switchable **108-Bead Mala** visual (with Sumero/Guru bead) or **Circular Progress Ring**.
+  - Instant (`onPressIn`) lower-2/3 tap zone with Reanimated pulse, `expo-haptics`, and preloaded `expo-av` audio (`bell`, `bowl`, `click`).
+  - Live session stats: current bead, malas completed, total count, today's count, session count, session timer, and counts-per-minute.
+  - Controls: Undo stack, `-`/`+` adjust, custom step size, reset current mala, reset all (with confirmation), manual count edit, **Pocket Lock Mode** (1.2s long-press to unlock), **Keep Screen Awake** (`expo-keep-awake`), **Distraction-Free Fullscreen**, and **Left-Handed / One-Handed** layout mirroring.
+- **Mala Completion & Milestones**:
+  - Distinct haptic pattern, bell/bowl chime, subtle expanding aura, optional pause on mala completion, stop-at-target boundary capping, and configurable milestone celebrations (`1, 11, 21, 51, 108`).
+- **Home & Management**:
+  - Daily summary strip (today's chants, today's malas, current streak), search, Active/Archived tabs, pin to top, reorder mode, swipe actions (edit, archive, delete with confirmation), and undo snackbar.
+  - Built-in **Mantra Library** (10 common mantras) + live card preview when creating/editing.
+- **Stats & History**:
+  - Per-counter and overall Daily / Weekly / Monthly / Yearly bar charts, 90-day consistency heatmap, current & best streaks, daily average, best day, goal progress bar, and past days log.
+- **Themes, Languages & Backup**:
+  - 4 themes (`Light`, `Dark`, `AMOLED`, `Saffron`) + custom accent colors.
+  - Full **English** and **Hindi (हिन्दी)** i18n support.
+  - Export and restore full JSON backups via the native share sheet and document picker.
 
-   ```bash
-   npm install
-   ```
+## Project Structure
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+app/                    # Expo Router screens (_layout, onboarding, tabs, counter/[id], counter/form)
+components/             # Reusable UI (CounterCard, MalaBeadsVisual, ProgressRing, StatsCharts, ConfirmModal)
+store/                  # Zustand state store with debounced SQLite persistence + AppState flush
+db/                     # SQLite schema, migrations, first-launch seeding, transactions
+utils/                  # Pure counting logic, local-timezone date/streak helpers, audio/haptics, notifications, backup
+constants/              # Themes, accent palette, icons, and Mantra Library presets
+i18n/                   # English and Hindi translation dictionaries
+hooks/                  # Theme palette and translation hooks
+types/                  # Shared TypeScript interfaces
+assets/sounds/          # Offline WAV files (bell.wav, bowl.wav, click.wav)
+__tests__/              # Jest unit tests for counting logic and local midnight rollover
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## How to Customize
 
-### Other setup steps
+- **App Name & Bundle ID**: Update `expo.name`, `expo.slug`, `expo.scheme`, `expo.ios.bundleIdentifier`, and `expo.android.package` in `app.json` (and `app_name` in `i18n/en.ts` / `i18n/hi.ts`).
+- **Themes & Colors**: Edit `THEMES` and `ACCENT_COLORS` in `constants/themes.ts`.
+- **Mantra Library**: Add or edit entries in `MANTRA_LIBRARY` inside `constants/mantras.ts`.
+- **Default Seeded Counters**: Edit `seedInitialCounters` in `db/database.ts`.
+- **Languages**: Add a new dictionary file under `i18n/` (matching `TranslationKey` from `i18n/en.ts`) and register it in `i18n/index.ts` and `app/(tabs)/settings.tsx`.
+- **Audio Assets**: Replace `assets/sounds/bell.wav`, `bowl.wav`, or `click.wav` with your own custom audio files.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Commands
 
-## Learn more
+### Install & Verify
+```bash
+npm install
+npm run typecheck
+npm test
+npm run lint
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+### Run Locally
+```bash
+npx expo start
+# Android emulator / connected device
+npm run android
+# iOS simulator (macOS)
+npm run ios
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### Build APK / AAB with EAS
+```bash
+npm install -g eas-cli
+eas login
+eas build:configure
 
-## Join the community
+# Android APK (internal testing / sideloading)
+eas build --platform android --profile preview
 
-Join our community of developers creating universal apps.
+# Android AAB (Google Play Store)
+eas build --platform android --profile production
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+# iOS build
+eas build --platform ios --profile production
+```

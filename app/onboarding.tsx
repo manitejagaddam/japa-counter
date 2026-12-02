@@ -8,7 +8,6 @@ import {
   Text,
   useWindowDimensions,
   View,
-  ViewToken,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemePalette } from '@/hooks/useThemePalette';
@@ -70,14 +69,6 @@ export default function OnboardingScreen() {
     }
   };
 
-  const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
-      if (viewableItems.length > 0 && viewableItems[0].index !== null) {
-        setActiveIndex(viewableItems[0].index);
-      }
-    }
-  ).current;
-
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
       <View style={styles.topRow}>
@@ -97,8 +88,10 @@ export default function OnboardingScreen() {
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
+        onMomentumScrollEnd={(e) => {
+          const idx = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width));
+          setActiveIndex(idx);
+        }}
         renderItem={({ item }) => (
           <View style={[styles.slide, { width }]}>
             <View

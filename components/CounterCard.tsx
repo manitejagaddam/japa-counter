@@ -257,7 +257,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   actionsBehind: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     flexDirection: 'row',
     justifyContent: 'flex-end',
     alignItems: 'center',

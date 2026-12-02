@@ -74,27 +74,27 @@ export default function SettingsScreen() {
     }
   };
 
-  const themeOptions: Array<{ id: ThemeMode; label: string }> = [
+  const themeOptions: { id: ThemeMode; label: string }[] = [
     { id: 'light', label: t('theme_light') },
     { id: 'dark', label: t('theme_dark') },
     { id: 'amoled', label: t('theme_amoled') },
     { id: 'saffron', label: t('theme_saffron') },
   ];
 
-  const soundOptions: Array<{ id: SoundChoice; label: string }> = [
+  const soundOptions: { id: SoundChoice; label: string }[] = [
     { id: 'bell', label: t('sound_bell') },
     { id: 'bowl', label: t('sound_bowl') },
     { id: 'click', label: t('sound_click') },
     { id: 'none', label: t('sound_none') },
   ];
 
-  const hapticOptions: Array<{ id: HapticIntensity; label: string }> = [
+  const hapticOptions: { id: HapticIntensity; label: string }[] = [
     { id: 'light', label: t('haptic_light') },
     { id: 'medium', label: t('haptic_medium') },
     { id: 'heavy', label: t('haptic_heavy') },
   ];
 
-  const langOptions: Array<{ id: LanguageCode; label: string }> = [
+  const langOptions: { id: LanguageCode; label: string }[] = [
     { id: 'en', label: t('lang_en') },
     { id: 'hi', label: t('lang_hi') },
   ];

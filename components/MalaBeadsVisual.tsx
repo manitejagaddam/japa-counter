@@ -36,7 +36,7 @@ export function MalaBeadsVisual({
   const beadRadius = visualCount <= 27 ? 6.2 : visualCount <= 54 ? 4.4 : 2.9;
 
   const beads = useMemo(() => {
-    const items: Array<{ idx: number; cx: number; cy: number }> = [];
+    const items: { idx: number; cx: number; cy: number }[] = [];
     for (let i = 0; i < visualCount; i++) {
       // Leave a gentle gap at top (-90 deg) for the Sumero/Guru bead
       const angleOffset = ((i + 1) / (visualCount + 1)) * 2 * Math.PI - Math.PI / 2;
