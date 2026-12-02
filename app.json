@@ -58,6 +58,12 @@
     "experiments": {
       "typedRoutes": true
     },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/7dcfd98a-4ce1-4ac9-bd7a-665b39f666d6"
+    },
     "extra": {
       "router": {
         "asyncRoutes": {

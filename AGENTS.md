@@ -53,6 +53,7 @@ This document records the build log, installed addons/packages, important implem
 - `expo-keep-awake` (`~58.0.4`) — keeps screen awake during meditation sessions
 - `expo-file-system` (`~58.0.15`), `expo-sharing` (`~58.0.24`), `expo-document-picker` (`~58.0.5`) — JSON backup export & import
 - `@react-native-community/datetimepicker` (`9.2.1`) — native time picker for daily reminders
+- `expo-updates` — OTA JavaScript/asset updates for EAS Workflows (`type: update`)
 - `@expo-google-fonts/noto-sans-devanagari` & `@expo-google-fonts/noto-serif-devanagari` — crisp Devanagari mantra typography
 - `@expo-google-fonts/noto-sans-telugu` & `@expo-google-fonts/noto-serif-telugu` — crisp Telugu mantra & shloka typography
 
@@ -91,7 +92,7 @@ This document records the build log, installed addons/packages, important implem
 
 ## 5. Required Files Inventory
 
-- **Config & Build**: `app.json`, `package.json`, `tsconfig.json`, `eas.json`, `jest.config.js`, `eslint.config.js`, `.gitignore`
+- **Config & Build**: `app.json`, `package.json`, `tsconfig.json`, `eas.json`, `jest.config.js`, `eslint.config.js`, `.gitignore`, `.eas/workflows/deploy.yml`, `.github/workflows/ci.yml`
 - **Docs**: `README.md`, `AGENTS.md`
 - **Screens (`app/`)**:
   - `app/_layout.tsx`

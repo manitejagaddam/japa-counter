@@ -1,0 +1,44 @@
+name: Build, Submit, and Update
+
+on:
+  push:
+    branches: ['main']
+
+jobs:
+  fingerprint:
+    name: Compute native fingerprint
+    type: fingerprint
+
+  get_android_build:
+    name: Check existing Android production build
+    needs: [fingerprint]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      profile: production
+
+  build_android:
+    name: Build Android App Bundle (.aab)
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  submit_android:
+    name: Submit Android build to Google Play (internal track)
+    needs: [build_android]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: submit
+    params:
+      profile: production
+      build_id: ${{ needs.build_android.outputs.build_id }}
+
+  publish_ota_update:
+    name: Publish OTA Update (JS/Assets only)
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    params:
+      channel: production
