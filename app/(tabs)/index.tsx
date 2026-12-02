@@ -345,7 +345,11 @@ export default function HomeScreen() {
         <View
           style={[
             styles.snackbar,
-            { backgroundColor: palette.text, shadowColor: palette.cardShadow },
+            {
+              backgroundColor: palette.text,
+              shadowColor: palette.cardShadow,
+              bottom: Math.max(92, insets.bottom + 86),
+            },
           ]}>
           <Text style={[styles.snackText, { color: palette.background }]}>{snackbar.text}</Text>
           {snackbar.counterId ? (
@@ -369,7 +373,11 @@ export default function HomeScreen() {
         onPress={() => router.push('/counter/form')}
         style={[
           styles.fab,
-          { backgroundColor: palette.accent, shadowColor: palette.cardShadow },
+          {
+            backgroundColor: palette.accent,
+            shadowColor: palette.cardShadow,
+            bottom: Math.max(92, insets.bottom + 86),
+          },
         ]}>
         <Ionicons name="add" size={30} color="#FFFFFF" />
       </Pressable>
@@ -567,7 +575,7 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: 16,
     paddingTop: 6,
-    paddingBottom: 100,
+    paddingBottom: 172,
     flexGrow: 1,
   },
   emptyBox: {

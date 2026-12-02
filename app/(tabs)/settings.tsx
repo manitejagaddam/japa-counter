@@ -883,7 +883,7 @@ const styles = StyleSheet.create({
   scroll: {
     padding: 16,
     gap: 14,
-    paddingBottom: 38,
+    paddingBottom: 112,
   },
   headerTitle: {
     fontSize: 28,
