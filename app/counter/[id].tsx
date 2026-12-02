@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -42,6 +42,47 @@ import {
 
 const STEP_PRESETS = [1, 2, 3, 5, 11];
 
+interface SessionTimerCellProps {
+  active: boolean;
+  sessionCount: number;
+  textColor: string;
+  mutedColor: string;
+  cpmUnit: string;
+  paceLabel: string;
+}
+
+const SessionTimerCell = React.memo(function SessionTimerCell({
+  active,
+  sessionCount,
+  textColor,
+  mutedColor,
+  cpmUnit,
+  paceLabel,
+}: SessionTimerCellProps) {
+  const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!active || sessionCount <= 0) return;
+    const interval = setInterval(() => {
+      setSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [active, sessionCount]);
+
+  const cpm = calculateCountsPerMinute(sessionCount, seconds);
+
+  return (
+    <View style={styles.statCell}>
+      <Text style={[styles.statVal, { color: textColor }]}>
+        {formatDuration(seconds)}
+      </Text>
+      <Text style={[styles.statLbl, { color: mutedColor }]}>
+        {cpm > 0 ? `${cpm}${cpmUnit}` : paceLabel}
+      </Text>
+    </View>
+  );
+});
+
 export default function CountingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -50,10 +91,14 @@ export default function CountingScreen() {
   const { width, height } = useWindowDimensions();
 
   const counter = useJapaStore((s) => s.counters.find((c) => c.id === id));
-  const todayDate = useJapaStore((s) => s.todayDate);
-  const dailyLogs = useJapaStore((s) => s.dailyLogs);
+  const todayCount = useJapaStore(
+    (s) =>
+      (id ? s.dailyLogs.find((l) => l.counterId === id && l.date === s.todayDate)?.count : 0) ?? 0
+  );
   const settings = useJapaStore((s) => s.settings);
-  const undoStack = useJapaStore((s) => (id ? s.undoStackByCounter[id] : undefined));
+  const canUndo = useJapaStore(
+    (s) => ((id ? s.undoStackByCounter[id]?.length : 0) ?? 0) > 0
+  );
   const isPausedAtMala = useJapaStore((s) => (id ? Boolean(s.pausedAtMalaByCounter[id]) : false));
 
   const tapCounter = useJapaStore((s) => s.tapCounter);
@@ -69,8 +114,7 @@ export default function CountingScreen() {
 
   // Session metrics
   const [sessionCount, setSessionCount] = useState(0);
-  const [sessionSeconds, setSessionSeconds] = useState(0);
-  const sessionStartedRef = useRef<boolean>(false);
+  const [timerResetKey, setTimerResetKey] = useState(0);
 
   // Modes & overlays
   const [fullScreen, setFullScreen] = useState(false);
@@ -129,16 +173,6 @@ export default function CountingScreen() {
     };
   }, [settings.keepScreenAwake]);
 
-  // Session timer ticks once user begins chanting in this screen
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (sessionStartedRef.current && !lockMode && !isPausedAtMala) {
-        setSessionSeconds((prev) => prev + 1);
-      }
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [lockMode, isPausedAtMala]);
-
   // Flush pending SQLite count writes on unmount
   useEffect(() => {
     return () => {
@@ -155,20 +189,10 @@ export default function CountingScreen() {
   // custom Dev Client, attach a key listener for KEYCODE_VOLUME_UP / KEYCODE_VOLUME_DOWN here
   // and invoke `handleTap()`.
 
-  const todayCount = useMemo(() => {
-    if (!id) return 0;
-    return dailyLogs.find((l) => l.counterId === id && l.date === todayDate)?.count ?? 0;
-  }, [dailyLogs, id, todayDate]);
-
   const progress = useMemo(() => {
     if (!counter) return deriveProgress(0, 108);
     return deriveProgress(counter.totalCount, counter.beadsPerMala);
   }, [counter]);
-
-  const cpm = useMemo(
-    () => calculateCountsPerMinute(sessionCount, sessionSeconds),
-    [sessionCount, sessionSeconds]
-  );
 
   const activeTapRatio = Math.min(
     0.8,
@@ -204,7 +228,6 @@ export default function CountingScreen() {
   const handleTap = () => {
     if (!counter || !id || lockMode) return;
 
-    sessionStartedRef.current = true;
     const result = tapCounter(id);
     if (!result || result.blocked) return;
 
@@ -313,7 +336,6 @@ export default function CountingScreen() {
   }
 
   const counterColor = counter.color || palette.accent;
-  const canUndo = (undoStack?.length ?? 0) > 0;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
@@ -488,14 +510,15 @@ export default function CountingScreen() {
             </Text>
           </View>
           <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
-          <View style={styles.statCell}>
-            <Text style={[styles.statVal, { color: palette.text }]}>
-              {formatDuration(sessionSeconds)}
-            </Text>
-            <Text style={[styles.statLbl, { color: palette.textMuted }]}>
-              {cpm > 0 ? `${cpm}${t('cpm_unit')}` : t('pace_label')}
-            </Text>
-          </View>
+          <SessionTimerCell
+            key={timerResetKey}
+            active={!lockMode && !isPausedAtMala}
+            sessionCount={sessionCount}
+            textColor={palette.text}
+            mutedColor={palette.textMuted}
+            cpmUnit={t('cpm_unit')}
+            paceLabel={t('pace_label')}
+          />
         </View>
 
         {/* Huge Instant Tap Surface */}
@@ -1125,7 +1148,7 @@ export default function CountingScreen() {
         onConfirm={() => {
           resetCounterTotal(counter.id);
           setSessionCount(0);
-          setSessionSeconds(0);
+          setTimerResetKey((k) => k + 1);
           setConfirmResetAllOpen(false);
         }}
       />

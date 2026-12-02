@@ -11,7 +11,7 @@ interface ProgressRingProps {
   children?: React.ReactNode;
 }
 
-export function ProgressRing({
+export const ProgressRing = React.memo(function ProgressRing({
   size,
   strokeWidth,
   progress,
@@ -52,7 +52,7 @@ export function ProgressRing({
       {children ? <View style={styles.centerContent}>{children}</View> : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

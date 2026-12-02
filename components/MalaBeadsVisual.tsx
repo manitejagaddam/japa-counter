@@ -16,7 +16,7 @@ interface MalaBeadsVisualProps {
  * Renders a sacred 108-bead (or custom bead count, capped visually at 108 nodes)
  * circular mala with a Sumero/Guru bead at 12 o'clock and an illuminated active bead.
  */
-export function MalaBeadsVisual({
+export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
   size,
   currentBead,
   beadsPerMala,
@@ -93,7 +93,7 @@ export function MalaBeadsVisual({
       {children ? <View style={styles.centerContent}>{children}</View> : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

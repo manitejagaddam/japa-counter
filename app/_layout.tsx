@@ -1,15 +1,7 @@
-import {
-  NotoSansDevanagari_400Regular,
-  NotoSansDevanagari_500Medium,
-  NotoSansDevanagari_700Bold,
-} from '@expo-google-fonts/noto-sans-devanagari';
-import {
-  NotoSansTelugu_400Regular,
-  NotoSansTelugu_500Medium,
-  NotoSansTelugu_700Bold,
-} from '@expo-google-fonts/noto-sans-telugu';
-import { NotoSerifDevanagari_600SemiBold } from '@expo-google-fonts/noto-serif-devanagari';
-import { NotoSerifTelugu_600SemiBold } from '@expo-google-fonts/noto-serif-telugu';
+import { NotoSansDevanagari_500Medium } from '@expo-google-fonts/noto-sans-devanagari/500Medium';
+import { NotoSansTelugu_500Medium } from '@expo-google-fonts/noto-sans-telugu/500Medium';
+import { NotoSerifDevanagari_600SemiBold } from '@expo-google-fonts/noto-serif-devanagari/600SemiBold';
+import { NotoSerifTelugu_600SemiBold } from '@expo-google-fonts/noto-serif-telugu/600SemiBold';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -36,13 +28,9 @@ export default function RootLayout() {
   const refreshTodayDate = useJapaStore((s) => s.refreshTodayDate);
 
   const [fontsLoaded] = useFonts({
-    NotoSansDevanagari_400Regular,
     NotoSansDevanagari_500Medium,
-    NotoSansDevanagari_700Bold,
     NotoSerifDevanagari_600SemiBold,
-    NotoSansTelugu_400Regular,
     NotoSansTelugu_500Medium,
-    NotoSansTelugu_700Bold,
     NotoSerifTelugu_600SemiBold,
   });
 

@@ -13,7 +13,7 @@ interface BarChartProps {
   accentColor: string;
 }
 
-export function BarChart({ data, accentColor }: BarChartProps) {
+export const BarChart = React.memo(function BarChart({ data, accentColor }: BarChartProps) {
   const palette = useThemePalette();
   const maxValue = Math.max(1, ...data.map((d) => d.value));
 
@@ -48,7 +48,7 @@ export function BarChart({ data, accentColor }: BarChartProps) {
       </View>
     </View>
   );
-}
+});
 
 export interface HeatmapCell {
   date: string;
@@ -62,7 +62,7 @@ interface CalendarHeatmapProps {
   moreLabel: string;
 }
 
-export function CalendarHeatmap({
+export const CalendarHeatmap = React.memo(function CalendarHeatmap({
   cells,
   accentColor,
   lessLabel,
@@ -128,7 +128,7 @@ export function CalendarHeatmap({
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   barChartWrap: {

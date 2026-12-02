@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -40,7 +40,7 @@ interface CounterCardProps {
 
 const SWIPE_ACTION_WIDTH = 174;
 
-export function CounterCard({
+export const CounterCard = React.memo(function CounterCard({
   counter,
   todayCount,
   previewMode = false,
@@ -315,7 +315,7 @@ export function CounterCard({
       </GestureDetector>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   swipeWrap: {
