@@ -155,6 +155,15 @@ export function getScriptFontFamily(
   if (/[\u0D00-\u0D7F]/.test(text)) {
     return 'NotoSansMalayalam_500Medium';
   }
+  if (/[\u0980-\u09FF]/.test(text)) {
+    return 'NotoSansBengali_500Medium';
+  }
+  if (/[\u0A80-\u0AFF]/.test(text)) {
+    return 'NotoSansGujarati_500Medium';
+  }
+  if (/[\u0B00-\u0B7F]/.test(text)) {
+    return 'NotoSansOriya_500Medium';
+  }
   if (/[\u0900-\u097F]/.test(text)) {
     return variant === 'serif' ? 'NotoSerifDevanagari_600SemiBold' : 'NotoSansDevanagari_500Medium';
   }

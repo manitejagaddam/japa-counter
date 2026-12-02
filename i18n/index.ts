@@ -1,8 +1,11 @@
 import { LanguageCode } from '@/types/japa';
+import { bn } from './bn';
 import { en, TranslationKey } from './en';
+import { gu } from './gu';
 import { hi } from './hi';
 import { kn } from './kn';
 import { ml } from './ml';
+import { or } from './or';
 import { ta } from './ta';
 import { te } from './te';
 
@@ -13,6 +16,9 @@ const dictionaries: Record<LanguageCode, Record<TranslationKey, string>> = {
   ta,
   kn,
   ml,
+  bn,
+  gu,
+  or,
 };
 
 export function translate(

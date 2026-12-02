@@ -57,7 +57,8 @@
         }
       ],
       "expo-asset",
-      "./plugins/withVolumeButtonCounting"
+      "./plugins/withVolumeButtonCounting",
+      "./plugins/withAndroidSystemAddons"
     ],
     "experiments": {
       "typedRoutes": true

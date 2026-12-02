@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lastAutoBackupDate: null,
   biometricLockEnabled: false,
   volumeButtonCounting: true,
+  proximityCounting: false,
 };
 
 export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings {

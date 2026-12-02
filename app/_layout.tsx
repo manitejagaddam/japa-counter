@@ -1,6 +1,9 @@
+import { NotoSansBengali_500Medium } from '@expo-google-fonts/noto-sans-bengali/500Medium';
 import { NotoSansDevanagari_500Medium } from '@expo-google-fonts/noto-sans-devanagari/500Medium';
+import { NotoSansGujarati_500Medium } from '@expo-google-fonts/noto-sans-gujarati/500Medium';
 import { NotoSansKannada_500Medium } from '@expo-google-fonts/noto-sans-kannada/500Medium';
 import { NotoSansMalayalam_500Medium } from '@expo-google-fonts/noto-sans-malayalam/500Medium';
+import { NotoSansOriya_500Medium } from '@expo-google-fonts/noto-sans-oriya/500Medium';
 import { NotoSansTamil_500Medium } from '@expo-google-fonts/noto-sans-tamil/500Medium';
 import { NotoSansTelugu_500Medium } from '@expo-google-fonts/noto-sans-telugu/500Medium';
 import { NotoSerifDevanagari_600SemiBold } from '@expo-google-fonts/noto-serif-devanagari/600SemiBold';
@@ -40,6 +43,9 @@ export default function RootLayout() {
     NotoSansTamil_500Medium,
     NotoSansKannada_500Medium,
     NotoSansMalayalam_500Medium,
+    NotoSansBengali_500Medium,
+    NotoSansGujarati_500Medium,
+    NotoSansOriya_500Medium,
   });
 
   useEffect(() => {

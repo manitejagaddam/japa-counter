@@ -9,7 +9,7 @@ A calm, offline-first React Native + Expo mobile app for counting mantra chants 
 - **Optimized Counting Screen**:
   - Prominent Devanagari, Telugu, Tamil, Kannada, Malayalam, and English mantra display (`Noto Serif/Sans` script fonts) with adjustable font size and toggles for transliteration, meaning, and **Notes / Phalashruti**.
   - Switchable **108-Bead Mala** visual (with **Bead Material Themes**: Classic, Rudraksha, Tulsi, Sphatik, Lotus + Sumero/Guru bead) or **Circular Progress Ring**.
-  - Instant (`onPressIn`) lower-tap zone + **Android Hardware Volume & Media Key Counting** (on native EAS/APK builds, even in Pocket Lock Mode), Reanimated pulse, `expo-haptics`, preloaded `expo-audio` chimes (`bell`, `bowl`, `click`, `ghanta`, `rudraksha`, `shankha`), optional **Tanpura / Om Drone loop**, per-counter **Guided Pacing Chime**, and per-counter **Reference Audio Clip**.
+  - Instant (`onPressIn`) lower-tap zone + **Android Hardware Volume, Media Key & Proximity Wave Counting** (on native EAS/APK builds, even in Pocket Lock Mode), Reanimated pulse, `expo-haptics`, preloaded `expo-audio` chimes (`bell`, `bowl`, `click`, `ghanta`, `rudraksha`, `shankha`), optional **Tanpura / Om Drone loop**, per-counter **Guided Pacing Chime**, and per-counter **Reference Audio Clip**.
   - Optional **108 Ashtottara Namavali** line-by-line chanting reader (`1/108` → `108/108`) synced to every bead tap.
   - Live session stats: current bead, malas completed, total count, today's count, session count, session timer, and counts-per-minute.
   - Controls: Undo stack, `-`/`+` adjust, custom step size, reset current mala, reset all (with confirmation), manual count edit, **Pocket Lock Mode** (1.2s long-press to unlock), **Keep Screen Awake** (`expo-keep-awake`), **Distraction-Free Fullscreen**, and **Left-Handed / One-Handed** layout mirroring.
@@ -22,21 +22,22 @@ A calm, offline-first React Native + Expo mobile app for counting mantra chants 
   - Per-counter and overall Daily / Weekly / Monthly / Yearly bar charts, Sankalpa vow progress card, 90-day consistency heatmap, current & best streaks, daily average, best day, goal progress bar, and past days log.
 - **Themes, Languages, Lock & Backups**:
   - 4 themes (`Light`, `Dark`, `AMOLED`, `Saffron`) + custom accent colors.
-  - Full **English**, **Hindi (हिन्दी)**, **Telugu (తెలుగు)**, **Tamil (தமிழ்)**, **Kannada (ಕನ್ನಡ)**, and **Malayalam (മലയാളം)** i18n support.
-  - Optional **Biometric / PIN App Lock** (`expo-local-authentication`).
-  - Export/restore full **JSON backups**, export **CSV daily practice logs**, and automatic daily on-device JSON snapshots (latest 7 retained).
+  - Full **English**, **Hindi (हिन्दी)**, **Telugu (తెలుగు)**, **Tamil (தமிழ்)**, **Kannada (ಕನ್ನಡ)**, **Malayalam (മലയാളം)**, **Bengali (বাংলা)**, **Gujarati (ગુજરાતી)**, and **Odia (ଓଡ଼ିଆ)** i18n support.
+  - Optional **Biometric / PIN App Lock** (`expo-local-authentication`, including reset confirmation guards).
+  - Android **Home Screen Widget** & **Quick Settings Tile** jumping straight to your primary counter.
+  - Export/restore full **JSON backups**, export **CSV daily logs** or formatted **PDF Practice Reports** (`expo-print`), and automatic daily on-device JSON snapshots (latest 7 retained).
 
 ## Project Structure
 
 ```text
 app/                    # Expo Router screens (_layout, onboarding, tabs, counter/[id], counter/form)
 components/             # Reusable UI (BiometricLockGate, CounterCard, MalaBeadsVisual, ProgressRing, StatsCharts, ConfirmModal)
-plugins/                # Expo Config Plugins (withVolumeButtonCounting.js for Android hardware keys)
+plugins/                # Expo Config Plugins (withVolumeButtonCounting.js, withAndroidSystemAddons.js)
 store/                  # Zustand state store with debounced SQLite persistence + AppState flush
 db/                     # SQLite schema, migrations, first-launch seeding, transactions
-utils/                  # Counting logic, date/streak helpers, audio/haptics, notifications, backup/CSV, biometrics, volumeButtons
+utils/                  # Counting logic, date/streak, audio/haptics, notifications, backup/CSV/PDF, biometrics, nativeAddons, volumeButtons
 constants/              # Themes, accent palette, icons, Mantra Library & 108 Namavali presets
-i18n/                   # English, Hindi, Telugu, Tamil, Kannada, and Malayalam translation dictionaries
+i18n/                   # English, Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Gujarati & Odia dictionaries
 hooks/                  # Theme palette and translation hooks
 types/                  # Shared TypeScript interfaces
 assets/sounds/          # Offline WAV files (bell, bowl, click, ghanta, rudraksha, shankha, tanpura, om_drone)

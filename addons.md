@@ -15,9 +15,9 @@ This document lists practical add-ons you can build on top of **Japa Counter** w
    - **What it does**: Count beads using Play/Pause / Headset Hook media keys on Android via the same `JapaKeyEventModule` `dispatchKeyEvent` hook (`KEYCODE_HEADSETHOOK` & `KEYCODE_MEDIA_PLAY_PAUSE`).
    - **Offline**: 100% local.
 
-3. **Proximity Sensor / Face-Down Wave Counting** *(Future Native Extension)*
-   - **What it does**: Place the phone on a mat and wave a hand above the proximity sensor, or tap softly without looking at the screen.
-   - **How to build**: Native proximity sensor listener (custom Expo Module) paired with Pocket Lock Mode.
+3. **✅ Implemented (Android) — Proximity Sensor / Face-Down Wave Counting**
+   - **What it does**: Place the phone on a mat and wave a hand above the proximity sensor to count `+1` without touching the screen (even while **Pocket Lock Mode** is active).
+   - **Implementation**: Built via `plugins/withAndroidSystemAddons.js` (`JapaProximityModule.kt`), `utils/nativeAddons.ts`, `app/counter/[id].tsx`, and Settings toggle in `app/(tabs)/settings.tsx`. Works on Android EAS / Dev Client / APK / AAB builds and degrades safely in Expo Go / Web.
 
 4. **✅ Implemented — Guided Tempo / Pacing Chime**
    - **What it does**: Optional gentle rhythmic cue (e.g., every 4–8 seconds) to help maintain a steady chanting rhythm without rushing.
@@ -59,7 +59,7 @@ This document lists practical add-ons you can build on top of **Japa Counter** w
 
 ## 4. Regional Languages & Shloka Library Add-Ons
 
-11. **✅ Implemented (Tamil, Kannada, Malayalam) — Additional Indian Languages & Scripts**
+11. **✅ Implemented — Additional Indian Languages & Scripts (Tamil, Kannada, Malayalam, Bengali, Gujarati, Odia)**
     - **What it does**: Full app UI + Mantra/Shloka Library support for **Tamil (தமிழ்)**, **Kannada (ಕನ್ನಡ)**, **Malayalam (മലയാളം)**, **Bengali (বাংলা)**, **Gujarati (ગુજરાતી)**, and **Odia (ଓଡ଼ିଆ)**.
     - **How to build**: Add dictionary files under `i18n/` matching `TranslationKey` from `i18n/en.ts`, register them in `i18n/index.ts` and `app/(tabs)/settings.tsx`, add script font subsets in `app/_layout.tsx` + `getScriptFontFamily()` in `constants/themes.ts`, and expand `constants/mantras.ts`.
 
@@ -71,24 +71,22 @@ This document lists practical add-ons you can build on top of **Japa Counter** w
 
 ## 5. System Integration & Utility Add-Ons (All Local-First)
 
-13. **Home Screen Widget (Android AppWidget & iOS WidgetKit)**
-    - **What it does**: Glanceable widget on your phone's home screen showing today's mala progress, current streak, and a one-tap shortcut straight into your pinned counter.
-    - **How to build**: Native widget extension via an Expo Config Plugin sharing SQLite / App Group / SharedPreferences data.
+13. **✅ Implemented (Android AppWidget) — Home Screen Widget**
+    - **What it does**: Glanceable Android home screen widget showing your pinned counter's today's malas, chants, current streak, and a one-tap deep link (`japacounter://counter/<id>`) straight into that counter. *(iOS WidgetKit extension requires an Apple Developer Team ID & Xcode App Group signing target.)*
 
-14. **Android Quick Settings Tile & Lock-Screen Shortcut**
-    - **What it does**: Open your primary japa counter in one swipe from the Android Quick Settings shade.
-    - **How to build**: Native Android `TileService` linked to deep link `japacounter://counter/<id>`.
+14. **✅ Implemented — Android Quick Settings Tile & Lock-Screen Shortcut**
+    - **What it does**: Open your primary japa counter in one swipe from the Android Quick Settings shade (`JapaQuickTileService.kt` linking via `japacounter://counter/<id>`).
 
 15. **✅ Implemented — Scheduled Auto-Backup to Phone Documents Folder**
     - **What it does**: Automatically write a local JSON snapshot to `Paths.document` once a day or week (keeping the last 7 snapshots) so history is safe even before manual exports.
     - **How to build**: Use `expo-file-system` (`File`, `Paths.document`) via `utils/backup.ts` triggered during `initialize()` in `store/useJapaStore.ts`.
 
-16. **✅ Implemented (CSV) — CSV / PDF Practice Log Export**
-    - **What it does**: Export monthly or yearly japa logs as a clean `.csv` spreadsheet alongside JSON backup.
+16. **✅ Implemented (CSV & PDF) — CSV / PDF Practice Log Export**
+    - **What it does**: Export daily japa logs as a `.csv` spreadsheet or formatted **PDF Practice Report** (`expo-print`) alongside JSON backup.
     - **How to build**: Format `dailyLogs` into CSV in `utils/backup.ts` and share via `expo-sharing`.
 
-17. **✅ Implemented — Biometric / PIN Lock for App Access**
-    - **What it does**: Optional local lock (`expo-local-authentication`) before opening or resetting sensitive personal practices.
+17. **✅ Implemented — Biometric / PIN Lock for App Access & Reset Guards**
+    - **What it does**: Optional local lock (`expo-local-authentication`) on app launch/resume and before destructive counter/app resets.
     - **How to build**: Install `expo-local-authentication` and gate reset/open actions in `app/(tabs)/settings.tsx` and `app/counter/[id].tsx`.
 
 ---

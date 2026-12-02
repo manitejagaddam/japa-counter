@@ -1,5 +1,14 @@
 export type ThemeMode = 'light' | 'dark' | 'amoled' | 'saffron';
-export type LanguageCode = 'en' | 'hi' | 'te' | 'ta' | 'kn' | 'ml';
+export type LanguageCode =
+  | 'en'
+  | 'hi'
+  | 'te'
+  | 'ta'
+  | 'kn'
+  | 'ml'
+  | 'bn'
+  | 'gu'
+  | 'or';
 export type SoundChoice =
   | 'bell'
   | 'bowl'
@@ -108,6 +117,7 @@ export interface AppSettings {
   lastAutoBackupDate: string | null;
   biometricLockEnabled: boolean;
   volumeButtonCounting: boolean;
+  proximityCounting: boolean;
 }
 
 export interface BackupPayload {

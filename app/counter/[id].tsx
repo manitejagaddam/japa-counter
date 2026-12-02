@@ -32,6 +32,7 @@ import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
 import { calculateCountsPerMinute, deriveProgress } from '@/utils/counting';
+import { promptBiometricUnlock } from '@/utils/biometrics';
 import { formatDuration } from '@/utils/date';
 import {
   playSoundInstant,
@@ -44,6 +45,7 @@ import {
   triggerTapHaptic,
   updateDroneVolume,
 } from '@/utils/feedback';
+import { subscribeProximityCount } from '@/utils/nativeAddons';
 import { subscribeVolumeKeyCount } from '@/utils/volumeButtons';
 
 const STEP_PRESETS = [1, 2, 3, 5, 11];
@@ -338,6 +340,13 @@ export default function CountingScreen() {
       hardwareTapRef.current();
     });
   }, [activeCounterId, id, settings.volumeButtonCounting]);
+
+  useEffect(() => {
+    if (!activeCounterId || !id || !settings.proximityCounting) return;
+    return subscribeProximityCount(true, () => {
+      hardwareTapRef.current();
+    });
+  }, [activeCounterId, id, settings.proximityCounting]);
 
   const tapAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: tapScale.value }],
@@ -1400,10 +1409,19 @@ export default function CountingScreen() {
         destructive
         onCancel={() => setConfirmResetAllOpen(false)}
         onConfirm={() => {
-          resetCounterTotal(counter.id);
-          setSessionCount(0);
-          setTimerResetKey((k) => k + 1);
-          setConfirmResetAllOpen(false);
+          void (async () => {
+            if (Platform.OS !== 'web' && settings.biometricLockEnabled) {
+              const ok = await promptBiometricUnlock(t('biometric_reset_prompt'));
+              if (!ok) {
+                setConfirmResetAllOpen(false);
+                return;
+              }
+            }
+            resetCounterTotal(counter.id);
+            setSessionCount(0);
+            setTimerResetKey((k) => k + 1);
+            setConfirmResetAllOpen(false);
+          })();
         }}
       />
     </SafeAreaView>

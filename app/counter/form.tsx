@@ -838,6 +838,9 @@ export default function CounterFormScreen() {
                   { id: 'ta', label: 'தமிழ்' },
                   { id: 'kn', label: 'ಕನ್ನಡ' },
                   { id: 'ml', label: 'മലയാളം' },
+                  { id: 'bn', label: 'বাংলা' },
+                  { id: 'gu', label: 'ગુજરાતી' },
+                  { id: 'or', label: 'ଓଡ଼ିଆ' },
                   { id: 'en', label: 'English' },
                 ] as { id: LanguageCode; label: string }[]
               ).map((opt) => {

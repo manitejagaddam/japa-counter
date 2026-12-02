@@ -30,6 +30,7 @@ import {
 import {
   exportBackupToShareSheet,
   exportCsvLogsToShareSheet,
+  exportPracticeReportPdfToShareSheet,
   pickAndParseBackup,
 } from '@/utils/backup';
 import {
@@ -89,6 +90,18 @@ export default function SettingsScreen() {
     try {
       const shared = await exportCsvLogsToShareSheet(counters, dailyLogs);
       if (shared) {
+        Alert.alert(t('app_name'), t('export_success'));
+      }
+    } catch {
+      Alert.alert(t('app_name'), t('import_error'));
+    }
+  };
+
+  const handleExportPdf = async () => {
+    await flushPendingWrites();
+    try {
+      const shared = await exportPracticeReportPdfToShareSheet(counters, dailyLogs);
+      if (shared && Platform.OS !== 'web') {
         Alert.alert(t('app_name'), t('export_success'));
       }
     } catch {
@@ -168,6 +181,9 @@ export default function SettingsScreen() {
     { id: 'ta', label: t('lang_ta') },
     { id: 'kn', label: t('lang_kn') },
     { id: 'ml', label: t('lang_ml') },
+    { id: 'bn', label: t('lang_bn') },
+    { id: 'gu', label: t('lang_gu') },
+    { id: 'or', label: t('lang_or') },
   ];
 
   const activeReminders = counters.filter((c) => !c.archived);
@@ -501,6 +517,25 @@ export default function SettingsScreen() {
                 thumbColor="#FFFFFF"
               />
             </View>
+
+            <View style={[styles.switchRow, { borderColor: palette.border }]}>
+              <View style={styles.switchLeft}>
+                <Text style={[styles.switchTitle, { color: palette.text }]}>
+                  {t('proximity_counting_label')}
+                </Text>
+                <Text style={[styles.switchHint, { color: palette.textSecondary }]}>
+                  {t('proximity_counting_hint')}
+                </Text>
+              </View>
+              <Switch
+                value={settings.proximityCounting}
+                onValueChange={(val) =>
+                  void updateSettings({ proximityCounting: val })
+                }
+                trackColor={{ false: palette.border, true: palette.accent }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
           </View>
         )}
 
@@ -529,6 +564,15 @@ export default function SettingsScreen() {
             <Ionicons name="document-text-outline" size={20} color={palette.text} />
             <Text style={[styles.actionBtnText, { color: palette.text }]}>
               {t('export_csv')}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => void handleExportPdf()}
+            style={[styles.actionBtn, { backgroundColor: palette.surfaceMuted }]}>
+            <Ionicons name="print-outline" size={20} color={palette.text} />
+            <Text style={[styles.actionBtnText, { color: palette.text }]}>
+              {t('export_pdf')}
             </Text>
           </Pressable>
 
@@ -632,10 +676,18 @@ export default function SettingsScreen() {
         destructive
         onCancel={() => setConfirmResetOpen(false)}
         onConfirm={() => {
-          setConfirmResetOpen(false);
-          void resetAllData().then(() => {
+          void (async () => {
+            if (Platform.OS !== 'web' && settings.biometricLockEnabled) {
+              const ok = await promptBiometricUnlock(t('biometric_reset_prompt'));
+              if (!ok) {
+                setConfirmResetOpen(false);
+                return;
+              }
+            }
+            setConfirmResetOpen(false);
+            await resetAllData();
             Alert.alert(t('app_name'), t('data_reset_done'));
-          });
+          })();
         }}
       />
     </SafeAreaView>

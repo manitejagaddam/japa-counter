@@ -20,7 +20,8 @@ import {
   normalizeStepSize,
   TapIncrementResult,
 } from '@/utils/counting';
-import { formatLocalDate } from '@/utils/date';
+import { calculateStreaks, formatLocalDate } from '@/utils/date';
+import { syncAndroidWidgetAndTile } from '@/utils/nativeAddons';
 import {
   cancelAllReminders,
   cancelCounterReminder,
@@ -34,6 +35,40 @@ let persistChain: Promise<void> = Promise.resolve();
 
 function makeId(): string {
   return `ctr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function pushWidgetSnapshot(counters: Counter[], dailyLogs: DailyLog[], todayDate: string) {
+  const active = sortCounters(counters).filter((c) => !c.archived);
+  const primary = active[0];
+  if (!primary) {
+    syncAndroidWidgetAndTile({
+      counterId: '',
+      counterName: 'Japa Counter',
+      mantraText: 'ॐ नमः शिवाय',
+      todayCount: 0,
+      todayMalas: 0,
+      beadsPerMala: 108,
+      streak: 0,
+    });
+    return;
+  }
+  const todayCount =
+    dailyLogs.find((l) => l.counterId === primary.id && l.date === todayDate)?.count ?? 0;
+  const todayMalas = Math.floor(todayCount / Math.max(1, primary.beadsPerMala));
+  const activeDates = dailyLogs
+    .filter((l) => l.counterId === primary.id && l.count > 0)
+    .map((l) => l.date);
+  const { currentStreak } = calculateStreaks(activeDates, todayDate);
+
+  syncAndroidWidgetAndTile({
+    counterId: primary.id,
+    counterName: primary.name,
+    mantraText: primary.mantraText || primary.name,
+    todayCount,
+    todayMalas,
+    beadsPerMala: primary.beadsPerMala,
+    streak: currentStreak,
+  });
 }
 
 function logKey(counterId: string, date: string): string {
@@ -104,13 +139,15 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
     initialize: async () => {
       if (get().initialized) return;
       const { counters, dailyLogs, settings } = await loadAllData();
+      const todayDate = formatLocalDate();
       set({
         initialized: true,
         counters: sortCounters(counters),
         dailyLogs,
         settings,
-        todayDate: formatLocalDate(),
+        todayDate,
       });
+      pushWidgetSnapshot(counters, dailyLogs, todayDate);
       void runDailyAutoBackup(counters, dailyLogs, settings)
         .then((backupDate) => {
           if (backupDate) {
@@ -126,6 +163,8 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       const current = formatLocalDate();
       if (get().todayDate !== current) {
         set({ todayDate: current });
+        const state = get();
+        pushWidgetSnapshot(state.counters, state.dailyLogs, current);
       }
     },
 
@@ -161,6 +200,7 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
           dirtyLogKeys.clear();
 
           await persistCountBatch(counterUpdates, logUpdates);
+          pushWidgetSnapshot(state.counters, state.dailyLogs, state.todayDate);
         });
       await persistChain;
     },
