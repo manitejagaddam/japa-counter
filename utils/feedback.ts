@@ -25,7 +25,9 @@ export async function initFeedbackAudio(): Promise<void> {
     for (const key of keys) {
       try {
         const player = createAudioPlayer(SOUND_ASSETS[key]);
-        player.volume = key === 'click' ? 0.65 : 0.85;
+        if (Platform.OS !== 'web') {
+          player.volume = key === 'click' ? 0.65 : 0.85;
+        }
         loadedPlayers[key] = player;
       } catch {
         // Non-fatal on simulators or environments without audio output
