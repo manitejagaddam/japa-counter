@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 import { useThemePalette } from '@/hooks/useThemePalette';
 
@@ -16,17 +16,20 @@ interface BarChartProps {
 export const BarChart = React.memo(function BarChart({ data, accentColor }: BarChartProps) {
   const palette = useThemePalette();
   const maxValue = Math.max(1, ...data.map((d) => d.value));
+  const compact = data.length > 14;
 
   return (
     <View style={styles.barChartWrap}>
-      <View style={styles.barsRow}>
+      <View style={[styles.barsRow, compact && styles.barsRowCompact]}>
         {data.map((item, idx) => {
           const ratio = item.value / maxValue;
           const heightPct = item.value > 0 ? Math.max(8, Math.round(ratio * 100)) : 3;
+          const showLabel = !compact || idx % 5 === 0 || idx === data.length - 1;
+          const showValue = !compact && item.value > 0;
           return (
             <View key={`${item.label}-${idx}`} style={styles.barCol}>
               <Text style={[styles.barValue, { color: palette.textMuted }]} numberOfLines={1}>
-                {item.value > 0 ? item.value : ''}
+                {showValue ? item.value : ''}
               </Text>
               <View style={styles.barTrack}>
                 <View
@@ -40,7 +43,7 @@ export const BarChart = React.memo(function BarChart({ data, accentColor }: BarC
                 />
               </View>
               <Text style={[styles.barLabel, { color: palette.textMuted }]} numberOfLines={1}>
-                {item.label}
+                {showLabel ? item.label : ''}
               </Text>
             </View>
           );
@@ -69,11 +72,13 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
   moreLabel,
 }: CalendarHeatmapProps) {
   const palette = useThemePalette();
+  const { width } = useWindowDimensions();
   const maxCount = Math.max(1, ...cells.map((c) => c.count));
 
-  const cellSize = 16;
-  const gap = 4;
   const cols = Math.ceil(cells.length / 7);
+  const gap = 4;
+  const availableCardWidth = Math.max(220, Math.min(360, width - 68));
+  const cellSize = Math.max(11, Math.min(18, Math.floor((availableCardWidth - gap * (cols - 1)) / cols)));
   const svgWidth = cols * (cellSize + gap) - gap;
   const svgHeight = 7 * (cellSize + gap) - gap;
 
@@ -140,6 +145,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     height: 156,
     gap: 6,
+  },
+  barsRowCompact: {
+    gap: 2,
   },
   barCol: {
     flex: 1,

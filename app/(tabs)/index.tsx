@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { CounterCard } from '@/components/CounterCard';
 import { useThemePalette } from '@/hooks/useThemePalette';
@@ -24,6 +25,7 @@ export default function HomeScreen() {
   const palette = useThemePalette();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const counters = useJapaStore((s) => s.counters);
   const dailyLogs = useJapaStore((s) => s.dailyLogs);
@@ -44,6 +46,7 @@ export default function HomeScreen() {
   const dragOrderRef = useRef<string[] | null>(null);
   const rowHeightsRef = useRef<Record<string, number>>({});
   const [pendingDelete, setPendingDelete] = useState<Counter | null>(null);
+  const [menuCounter, setMenuCounter] = useState<Counter | null>(null);
   const [snackbar, setSnackbar] = useState<{ text: string; counterId?: string } | null>(null);
   const snackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -308,6 +311,8 @@ export default function HomeScreen() {
         windowSize={5}
         removeClippedSubviews={Platform.OS === 'android'}
         contentContainerStyle={styles.listContent}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
@@ -371,6 +376,7 @@ export default function HomeScreen() {
               );
             }}
             onDelete={() => setPendingDelete(item)}
+            onOpenMenu={() => setMenuCounter(item)}
             onMoveUp={() => moveItem(index, -1)}
             onMoveDown={() => moveItem(index, 1)}
             onDragStart={() => handleDragStart(item.id)}
@@ -433,6 +439,98 @@ export default function HomeScreen() {
           setPendingDelete(null);
         }}
       />
+
+      {/* Counter Quick-Actions Sheet */}
+      <Modal
+        visible={menuCounter !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setMenuCounter(null)}>
+        <Pressable style={styles.sheetBackdrop} onPress={() => setMenuCounter(null)}>
+          <Pressable
+            style={[
+              styles.sheetCard,
+              {
+                backgroundColor: palette.surfaceElevated,
+                borderColor: palette.border,
+                paddingBottom: Math.max(20, insets.bottom + 8),
+              },
+            ]}
+            onPress={() => {}}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: palette.text }]} numberOfLines={1}>
+                {menuCounter?.name ?? ''}
+              </Text>
+              <Pressable hitSlop={8} onPress={() => setMenuCounter(null)}>
+                <Ionicons name="close" size={22} color={palette.textSecondary} />
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={() => {
+                const target = menuCounter;
+                setMenuCounter(null);
+                if (target) router.push(`/counter/form?id=${target.id}`);
+              }}
+              style={[styles.sheetRowBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons name="create-outline" size={20} color={palette.text} />
+              <Text style={[styles.sheetRowText, { color: palette.text }]}>{t('edit')}</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const target = menuCounter;
+                setMenuCounter(null);
+                if (target) void togglePinCounter(target.id);
+              }}
+              style={[styles.sheetRowBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons
+                name={menuCounter?.pinned ? 'pin' : 'pin-outline'}
+                size={20}
+                color={palette.accent}
+              />
+              <Text style={[styles.sheetRowText, { color: palette.text }]}>
+                {menuCounter?.pinned ? t('unpin') : t('pin')}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const target = menuCounter;
+                setMenuCounter(null);
+                if (target) {
+                  const wasArchived = target.archived;
+                  void toggleArchiveCounter(target.id);
+                  showSnackbar(
+                    wasArchived ? t('counter_restored') : t('counter_archived'),
+                    target.id
+                  );
+                }
+              }}
+              style={[styles.sheetRowBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons
+                name={menuCounter?.archived ? 'arrow-undo-outline' : 'archive-outline'}
+                size={20}
+                color={palette.warning}
+              />
+              <Text style={[styles.sheetRowText, { color: palette.text }]}>
+                {menuCounter?.archived ? t('unarchive') : t('archive')}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const target = menuCounter;
+                setMenuCounter(null);
+                if (target) setPendingDelete(target);
+              }}
+              style={[styles.sheetRowBtn, { backgroundColor: `${palette.danger}18` }]}>
+              <Ionicons name="trash-outline" size={20} color={palette.danger} />
+              <Text style={[styles.sheetRowText, { color: palette.danger }]}>{t('delete')}</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -622,5 +720,42 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheetCard: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    gap: 10,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    flex: 1,
+    paddingRight: 12,
+  },
+  sheetRowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 50,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+  },
+  sheetRowText: {
+    fontSize: 15.5,
+    fontWeight: '600',
   },
 });

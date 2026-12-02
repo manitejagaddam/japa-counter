@@ -47,7 +47,8 @@ const SLIDES: SlideItem[] = [
 ];
 
 export default function OnboardingScreen() {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const isCompact = height < 700;
   const palette = useThemePalette();
   const { t } = useTranslation();
   const router = useRouter();
@@ -70,7 +71,9 @@ export default function OnboardingScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: palette.background }]}
+      edges={['top', 'bottom']}>
       <View style={styles.topRow}>
         <Pressable
           accessibilityRole="button"
@@ -93,15 +96,20 @@ export default function OnboardingScreen() {
           setActiveIndex(idx);
         }}
         renderItem={({ item }) => (
-          <View style={[styles.slide, { width }]}>
+          <View style={[styles.slide, { width }, isCompact && styles.slideCompact]}>
             <View
               style={[
                 styles.heroCircle,
+                isCompact && styles.heroCircleCompact,
                 { backgroundColor: `${palette.accent}1A`, borderColor: `${palette.accent}40` },
               ]}>
-              <Text style={styles.heroSymbol}>{item.symbol}</Text>
+              <Text style={[styles.heroSymbol, isCompact && styles.heroSymbolCompact]}>
+                {item.symbol}
+              </Text>
             </View>
-            <Text style={[styles.title, { color: palette.text }]}>{t(item.titleKey)}</Text>
+            <Text style={[styles.title, isCompact && styles.titleCompact, { color: palette.text }]}>
+              {t(item.titleKey)}
+            </Text>
             <Text style={[styles.desc, { color: palette.textSecondary }]}>{t(item.descKey)}</Text>
           </View>
         )}
@@ -159,8 +167,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
-    gap: 18,
+    paddingHorizontal: 28,
+    gap: 16,
+  },
+  slideCompact: {
+    gap: 12,
   },
   heroCircle: {
     width: 124,
@@ -171,13 +182,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 8,
   },
+  heroCircleCompact: {
+    width: 98,
+    height: 98,
+    borderRadius: 49,
+    marginBottom: 4,
+  },
   heroSymbol: {
     fontSize: 52,
+  },
+  heroSymbolCompact: {
+    fontSize: 42,
   },
   title: {
     fontSize: 26,
     fontWeight: '700',
     textAlign: 'center',
+  },
+  titleCompact: {
+    fontSize: 22,
   },
   desc: {
     fontSize: 16,

@@ -29,6 +29,7 @@ interface CounterCardProps {
   onEdit?: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
+  onOpenMenu?: () => void;
   onTogglePin?: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
@@ -54,6 +55,7 @@ export const CounterCard = React.memo(function CounterCard({
   onEdit,
   onArchive,
   onDelete,
+  onOpenMenu,
   onTogglePin,
   onMoveUp,
   onMoveDown,
@@ -232,18 +234,32 @@ export const CounterCard = React.memo(function CounterCard({
               </Text>
             </View>
           </ProgressRing>
-          {!previewMode && onTogglePin ? (
-            <Pressable
-              accessibilityLabel={counter.pinned ? t('unpin') : t('pin')}
-              hitSlop={8}
-              onPress={onTogglePin}
-              style={styles.pinBtn}>
-              <Ionicons
-                name={counter.pinned ? 'pin' : 'pin-outline'}
-                size={15}
-                color={counter.pinned ? color : palette.textMuted}
-              />
-            </Pressable>
+          {!previewMode && (onTogglePin || onOpenMenu) ? (
+            <View style={styles.cardTrailingBtns}>
+              {onTogglePin ? (
+                <Pressable
+                  accessibilityLabel={counter.pinned ? t('unpin') : t('pin')}
+                  hitSlop={8}
+                  onPress={onTogglePin}
+                  style={styles.pinBtn}>
+                  <Ionicons
+                    name={counter.pinned ? 'pin' : 'pin-outline'}
+                    size={15}
+                    color={counter.pinned ? color : palette.textMuted}
+                  />
+                </Pressable>
+              ) : null}
+              {onOpenMenu ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${counter.name} options`}
+                  hitSlop={10}
+                  onPress={onOpenMenu}
+                  style={styles.pinBtn}>
+                  <Ionicons name="ellipsis-vertical" size={16} color={palette.textMuted} />
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
         </View>
       )}
@@ -422,6 +438,11 @@ const styles = StyleSheet.create({
   },
   pinBtn: {
     padding: 4,
+  },
+  cardTrailingBtns: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
   reorderCluster: {
     flexDirection: 'row',

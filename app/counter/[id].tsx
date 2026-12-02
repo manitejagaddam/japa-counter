@@ -23,7 +23,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { MalaBeadsVisual } from '@/components/MalaBeadsVisual';
 import { ProgressRing } from '@/components/ProgressRing';
@@ -97,6 +97,8 @@ export default function CountingScreen() {
   const palette = useThemePalette();
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isNarrowPhone = width < 380;
 
   const counter = useJapaStore((s) => s.counters.find((c) => c.id === id));
   const todayCount = useJapaStore(
@@ -239,11 +241,15 @@ export default function CountingScreen() {
   );
 
   const ringSize = useMemo(() => {
-    const maxW = Math.min(width - 48, 300);
-    const ratioFactor = fullScreen ? 0.44 : activeTapRatio * 0.52;
-    const maxH = height * ratioFactor;
-    return Math.max(170, Math.min(maxW, maxH));
+    const maxW = Math.min(width - 56, 296);
+    const reservedChrome = fullScreen ? 100 : 215;
+    const usableLower = Math.max(185, (height - reservedChrome) * activeTapRatio - 88);
+    return Math.max(146, Math.min(maxW, Math.round(usableLower)));
   }, [width, height, fullScreen, activeTapRatio]);
+
+  const heroFontSize = Math.max(36, Math.round(ringSize * 0.22));
+  const heroLineHeight = Math.round(heroFontSize * 1.12);
+  const targetFontSize = Math.max(14, Math.round(ringSize * 0.074));
 
   const dividerPanGesture = Gesture.Pan()
     .runOnJS(true)
@@ -424,34 +430,8 @@ export default function CountingScreen() {
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('edit_counter')}
-              onPress={() => router.push(`/counter/form?id=${counter.id}`)}
-              style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
-              <Ionicons name="pencil-outline" size={18} color={palette.textSecondary} />
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('keep_awake')}
-              onPress={() => void updateSettings({ keepScreenAwake: !settings.keepScreenAwake })}
-              style={[
-                styles.iconBtn,
-                {
-                  backgroundColor: settings.keepScreenAwake
-                    ? `${counterColor}26`
-                    : palette.surfaceMuted,
-                },
-              ]}>
-              <Ionicons
-                name={settings.keepScreenAwake ? 'sunny' : 'sunny-outline'}
-                size={19}
-                color={settings.keepScreenAwake ? counterColor : palette.textSecondary}
-              />
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
               accessibilityLabel={t('lock_mode_active')}
+              hitSlop={4}
               onPress={() => setLockMode(true)}
               style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
               <Ionicons name="lock-closed-outline" size={19} color={palette.textSecondary} />
@@ -460,6 +440,7 @@ export default function CountingScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Focus mode"
+              hitSlop={4}
               onPress={() => setFullScreen(true)}
               style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
               <Ionicons name="expand-outline" size={19} color={palette.textSecondary} />
@@ -468,9 +449,21 @@ export default function CountingScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Display options"
+              hitSlop={4}
               onPress={() => setDisplaySheetOpen(true)}
-              style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
-              <Ionicons name="options-outline" size={19} color={palette.textSecondary} />
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: settings.keepScreenAwake
+                    ? `${counterColor}22`
+                    : palette.surfaceMuted,
+                },
+              ]}>
+              <Ionicons
+                name="options-outline"
+                size={19}
+                color={settings.keepScreenAwake ? counterColor : palette.textSecondary}
+              />
             </Pressable>
           </View>
         </View>
@@ -697,7 +690,13 @@ export default function CountingScreen() {
           accessibilityRole="button"
           accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}. ${t('tap_to_count')}`}
           onPressIn={handleTap}
-          style={styles.tapSurface}>
+          style={[
+            styles.tapSurface,
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+            },
+          ]}>
           {/* Subtle mala completion banner */}
           {malaBannerCount !== null ? (
             <View
@@ -754,10 +753,22 @@ export default function CountingScreen() {
                   trackColor={palette.ringTrack}
                   beadStyle={settings.beadStyle}>
                   <View style={styles.beadCenter}>
-                    <Text style={[styles.beadCountHero, { color: palette.text }]}>
+                    <Text
+                      style={[
+                        styles.beadCountHero,
+                        {
+                          color: palette.text,
+                          fontSize: heroFontSize,
+                          lineHeight: heroLineHeight,
+                        },
+                      ]}>
                       {progress.currentBead}
                     </Text>
-                    <Text style={[styles.beadTarget, { color: palette.textMuted }]}>
+                    <Text
+                      style={[
+                        styles.beadTarget,
+                        { color: palette.textMuted, fontSize: targetFontSize },
+                      ]}>
                       / {progress.beadsPerMala}
                     </Text>
                     {counter.stepSize > 1 ? (
@@ -781,10 +792,22 @@ export default function CountingScreen() {
                   color={counterColor}
                   trackColor={palette.ringTrack}>
                   <View style={styles.beadCenter}>
-                    <Text style={[styles.beadCountHero, { color: palette.text }]}>
+                    <Text
+                      style={[
+                        styles.beadCountHero,
+                        {
+                          color: palette.text,
+                          fontSize: heroFontSize,
+                          lineHeight: heroLineHeight,
+                        },
+                      ]}>
                       {progress.currentBead}
                     </Text>
-                    <Text style={[styles.beadTarget, { color: palette.textMuted }]}>
+                    <Text
+                      style={[
+                        styles.beadTarget,
+                        { color: palette.textMuted, fontSize: targetFontSize },
+                      ]}>
                       / {progress.beadsPerMala}
                     </Text>
                     {counter.stepSize > 1 ? (
@@ -847,6 +870,7 @@ export default function CountingScreen() {
                 onPress={() => undoLastTap(counter.id)}
                 style={[
                   styles.ctrlBtn,
+                  isNarrowPhone && styles.ctrlBtnCompact,
                   {
                     backgroundColor: palette.surface,
                     borderColor: palette.border,
@@ -854,9 +878,11 @@ export default function CountingScreen() {
                   },
                 ]}>
                 <Ionicons name="arrow-undo" size={18} color={palette.text} />
-                <Text style={[styles.ctrlLabel, { color: palette.textSecondary }]}>
-                  {t('undo')}
-                </Text>
+                {!isNarrowPhone ? (
+                  <Text style={[styles.ctrlLabel, { color: palette.textSecondary }]}>
+                    {t('undo')}
+                  </Text>
+                ) : null}
               </Pressable>
 
               <Pressable
@@ -865,6 +891,7 @@ export default function CountingScreen() {
                 onPress={() => adjustCounterCount(counter.id, -1)}
                 style={[
                   styles.ctrlBtnSmall,
+                  isNarrowPhone && styles.ctrlBtnSmallCompact,
                   { backgroundColor: palette.surface, borderColor: palette.border },
                 ]}>
                 <Ionicons name="remove" size={20} color={palette.text} />
@@ -876,6 +903,7 @@ export default function CountingScreen() {
                 onPress={() => handleTap()}
                 style={[
                   styles.ctrlBtnSmall,
+                  isNarrowPhone && styles.ctrlBtnSmallCompact,
                   { backgroundColor: `${counterColor}20`, borderColor: counterColor },
                 ]}>
                 <Ionicons name="add" size={20} color={counterColor} />
@@ -883,7 +911,7 @@ export default function CountingScreen() {
             </View>
 
             {/* Secondary cluster */}
-            <View style={styles.controlCluster}>
+            <View style={[styles.controlCluster, isNarrowPhone && styles.controlClusterCompact]}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('step_size_title')}
@@ -893,14 +921,17 @@ export default function CountingScreen() {
                 }}
                 style={[
                   styles.ctrlBtn,
+                  isNarrowPhone && styles.ctrlBtnCompact,
                   { backgroundColor: palette.surface, borderColor: palette.border },
                 ]}>
                 <Text style={[styles.ctrlValue, { color: counterColor }]}>
                   +{counter.stepSize}
                 </Text>
-                <Text style={[styles.ctrlLabel, { color: palette.textSecondary }]}>
-                  {t('step_size_title')}
-                </Text>
+                {!isNarrowPhone ? (
+                  <Text style={[styles.ctrlLabel, { color: palette.textSecondary }]}>
+                    {t('step_size_title')}
+                  </Text>
+                ) : null}
               </Pressable>
 
               <Pressable
@@ -912,6 +943,7 @@ export default function CountingScreen() {
                 }}
                 style={[
                   styles.ctrlBtnSmall,
+                  isNarrowPhone && styles.ctrlBtnSmallCompact,
                   { backgroundColor: palette.surface, borderColor: palette.border },
                 ]}>
                 <Ionicons name="create-outline" size={19} color={palette.text} />
@@ -923,6 +955,7 @@ export default function CountingScreen() {
                 onPress={() => setConfirmResetMalaOpen(true)}
                 style={[
                   styles.ctrlBtnSmall,
+                  isNarrowPhone && styles.ctrlBtnSmallCompact,
                   { backgroundColor: palette.surface, borderColor: palette.border },
                 ]}>
                 <Ionicons name="refresh-outline" size={19} color={palette.textSecondary} />
@@ -965,17 +998,39 @@ export default function CountingScreen() {
           <Pressable
             style={[
               styles.sheetCard,
-              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
+              {
+                backgroundColor: palette.surfaceElevated,
+                borderColor: palette.border,
+                maxHeight: Math.round(height * 0.84),
+                paddingBottom: Math.max(20, insets.bottom + 8),
+              },
             ]}
             onPress={() => {}}>
             <View style={styles.sheetHeader}>
-              <Text style={[styles.sheetTitle, { color: palette.text }]}>{counter.name}</Text>
-              <Pressable onPress={() => setDisplaySheetOpen(false)}>
+              <Text style={[styles.sheetTitle, { color: palette.text }]} numberOfLines={1}>
+                {counter.name}
+              </Text>
+              <Pressable hitSlop={8} onPress={() => setDisplaySheetOpen(false)}>
                 <Ionicons name="close" size={24} color={palette.textSecondary} />
               </Pressable>
             </View>
 
-            {/* Ring vs 108 Mala toggle */}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.sheetScrollContent}>
+              {/* Keep Screen Awake */}
+              <View style={styles.sheetRow}>
+                <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                  {t('keep_awake')}
+                </Text>
+                <Switch
+                  value={settings.keepScreenAwake}
+                  onValueChange={(v) => void updateSettings({ keepScreenAwake: v })}
+                  trackColor={{ true: counterColor }}
+                />
+              </View>
+
+              {/* Ring vs 108 Mala toggle */}
             <View style={styles.sheetRow}>
               <Text style={[styles.sheetLabel, { color: palette.text }]}>Visual Style</Text>
               <View style={styles.segmented}>
@@ -1216,6 +1271,7 @@ export default function CountingScreen() {
                 </Text>
               </Pressable>
             </View>
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -1608,6 +1664,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
     marginVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 26,
+    borderWidth: 1,
   },
   visualContainer: {
     alignItems: 'center',
@@ -1710,6 +1770,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  controlClusterCompact: {
+    gap: 6,
+  },
   ctrlBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1719,6 +1782,10 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     borderWidth: 1,
   },
+  ctrlBtnCompact: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
   ctrlBtnSmall: {
     width: 46,
     height: 46,
@@ -1726,6 +1793,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ctrlBtnSmallCompact: {
+    width: 44,
+    height: 44,
   },
   ctrlValue: {
     fontSize: 14,
@@ -1791,8 +1862,13 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     borderWidth: 1,
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    gap: 12,
+  },
+  sheetScrollContent: {
     gap: 14,
+    paddingBottom: 6,
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -1802,15 +1878,19 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontSize: 18,
     fontWeight: '700',
+    flex: 1,
+    paddingRight: 10,
   },
   sheetRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
   },
   sheetLabel: {
     fontSize: 15,
     fontWeight: '500',
+    flex: 1,
   },
   segmented: {
     flexDirection: 'row',

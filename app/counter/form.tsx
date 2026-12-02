@@ -259,28 +259,41 @@ export default function CounterFormScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: palette.background }]}
+      edges={['top', 'bottom']}>
       <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
-        <Pressable onPress={() => router.back()} style={styles.topBtn}>
-          <Text style={[styles.topBtnText, { color: palette.textSecondary }]}>{t('cancel')}</Text>
+        <Pressable onPress={() => router.back()} hitSlop={8} style={styles.topBtn}>
+          <Text
+            style={[styles.topBtnText, { color: palette.textSecondary }]}
+            maxFontSizeMultiplier={1.2}>
+            {t('cancel')}
+          </Text>
         </Pressable>
-        <Text style={[styles.topTitle, { color: palette.text }]}>
+        <Text
+          style={[styles.topTitle, { color: palette.text }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}>
           {isEditing ? t('edit_counter') : t('create_counter')}
         </Text>
         <Pressable
           disabled={saving}
+          hitSlop={8}
           onPress={() => void handleSave()}
           style={[styles.saveBtn, { backgroundColor: color }]}>
-          <Text style={styles.saveBtnText}>{t('save')}</Text>
+          <Text style={styles.saveBtnText} maxFontSizeMultiplier={1.2}>
+            {t('save')}
+          </Text>
         </Pressable>
       </View>
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}>
           {/* Live Card Preview */}
           <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
@@ -796,7 +809,9 @@ export default function CounterFormScreen() {
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={() => setLibraryOpen(false)}>
-        <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+        <SafeAreaView
+          style={[styles.safe, { backgroundColor: palette.background }]}
+          edges={['top', 'bottom']}>
           <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
             <Text style={[styles.topTitle, { color: palette.text, flex: 1 }]} numberOfLines={1}>
               {t('choose_from_library')}
