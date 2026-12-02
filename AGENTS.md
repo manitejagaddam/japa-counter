@@ -33,6 +33,10 @@ This document records the build log, installed addons/packages, important implem
    - Migrated `utils/feedback.ts` from deprecated `expo-av` to `expo-audio` (`createAudioPlayer` + `setAudioModeAsync`).
    - Isolated `expo-sqlite` strictly into `db/database.native.ts` (iOS/Android) and made `db/database.ts` the web/default `localStorage` persistence module (sharing `db/defaults.ts`) so Metro web bundling never attempts to resolve `expo-sqlite/web/worker.ts` -> `./wa-sqlite/wa-sqlite.wasm`.
    - Verified `npx expo export --platform web` and `npx expo export --platform android` bundle cleanly with exit code 0.
+8. **Telugu Language & Expanded Multilingual Shloka Library**
+   - Added full Telugu (`te`) translations in `i18n/te.ts` and registered `te` in Settings (`English`, `हिन्दी (Hindi)`, `తెలుగు (Telugu)`).
+   - Installed `@expo-google-fonts/noto-sans-telugu` & `@expo-google-fonts/noto-serif-telugu` and loaded them in `app/_layout.tsx` with automatic script detection in `getScriptFontFamily()`.
+   - Expanded `constants/mantras.ts` to 20 mantras & shlokas (including Venkateswara, Ganesha, Guru Brahma, Asato Ma, Sarve Bhavantu Sukhinah, Hanuman, Devi, Sahana Vavatu, Tvameva Mata) with Telugu, Devanagari, and English scripts + localized meanings, plus a language switcher and search inside the library modal.
 
 ---
 
@@ -50,6 +54,7 @@ This document records the build log, installed addons/packages, important implem
 - `expo-file-system` (`~58.0.15`), `expo-sharing` (`~58.0.24`), `expo-document-picker` (`~58.0.5`) — JSON backup export & import
 - `@react-native-community/datetimepicker` (`9.2.1`) — native time picker for daily reminders
 - `@expo-google-fonts/noto-sans-devanagari` & `@expo-google-fonts/noto-serif-devanagari` — crisp Devanagari mantra typography
+- `@expo-google-fonts/noto-sans-telugu` & `@expo-google-fonts/noto-serif-telugu` — crisp Telugu mantra & shloka typography
 
 ### Dev & Quality Addons
 - `jest` (`^30.5.2`), `ts-jest` (`^29.4.15`), `@types/jest` (`^30.0.0`)
@@ -80,7 +85,7 @@ This document records the build log, installed addons/packages, important implem
 - **Custom Native Dev Client Volume-Button Plugin**: Write a small Expo Config Plugin for Android `onKeyDown` so Pocket Lock Mode + Volume Down counting works seamlessly eyes-closed.
 - **Real Temple Bell / Rudraksha Recordings**: Replace the synthesized `.wav` chimes in `assets/sounds/` with studio-recorded bronze ghanta and Tibetan singing bowl samples.
 - **Home Screen Widget / Quick Tile**: Expose a native iOS WidgetKit / Android AppWidget showing today's mala progress using a dev build.
-- **Additional Scripts & Languages**: Add Tamil, Telugu, Kannada, Bengali, and Gujarati i18n files alongside English and Hindi.
+- **Additional Scripts & Languages**: Add Tamil, Kannada, Bengali, Malayalam, and Gujarati i18n files alongside English, Hindi, and Telugu.
 
 ---
 
@@ -112,7 +117,7 @@ This document records the build log, installed addons/packages, important implem
   - `utils/counting.ts`, `utils/date.ts`, `utils/feedback.ts`, `utils/notifications.ts`, `utils/backup.ts`
   - `hooks/useThemePalette.ts`, `hooks/useTranslation.ts`
   - `constants/themes.ts`, `constants/mantras.ts`
-  - `i18n/en.ts`, `i18n/hi.ts`, `i18n/index.ts`
+  - `i18n/en.ts`, `i18n/hi.ts`, `i18n/te.ts`, `i18n/index.ts`
 - **Assets & Tests**:
   - `assets/sounds/bell.wav`, `assets/sounds/bowl.wav`, `assets/sounds/click.wav`
   - `__tests__/counting.test.ts`

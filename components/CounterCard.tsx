@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { CounterIcon } from '@/components/CounterIcon';
 import { ProgressRing } from '@/components/ProgressRing';
+import { getScriptFontFamily } from '@/constants/themes';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Counter } from '@/types/japa';
@@ -118,7 +119,13 @@ export function CounterCard({
 
           {firstMantraLine ? (
             <Text
-              style={[styles.mantraPreview, { color: palette.textSecondary }]}
+              style={[
+                styles.mantraPreview,
+                {
+                  color: palette.textSecondary,
+                  fontFamily: getScriptFontFamily(firstMantraLine, 'sans'),
+                },
+              ]}
               numberOfLines={1}>
               {firstMantraLine}
             </Text>

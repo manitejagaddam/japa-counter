@@ -97,6 +97,7 @@ export default function SettingsScreen() {
   const langOptions: { id: LanguageCode; label: string }[] = [
     { id: 'en', label: t('lang_en') },
     { id: 'hi', label: t('lang_hi') },
+    { id: 'te', label: t('lang_te') },
   ];
 
   const activeReminders = counters.filter((c) => !c.archived);

@@ -1,10 +1,12 @@
 import { LanguageCode } from '@/types/japa';
 import { en, TranslationKey } from './en';
 import { hi } from './hi';
+import { te } from './te';
 
 const dictionaries: Record<LanguageCode, Record<TranslationKey, string>> = {
   en,
   hi,
+  te,
 };
 
 export function translate(

@@ -16,19 +16,24 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CounterCard } from '@/components/CounterCard';
-import { MANTRA_LIBRARY, MantraPreset } from '@/constants/mantras';
-import { ACCENT_COLORS, BEAD_PRESETS, COUNTER_ICONS } from '@/constants/themes';
+import { getLocalizedPreset, MANTRA_LIBRARY, MantraPreset } from '@/constants/mantras';
+import {
+  ACCENT_COLORS,
+  BEAD_PRESETS,
+  COUNTER_ICONS,
+  getScriptFontFamily,
+} from '@/constants/themes';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
-import { Counter } from '@/types/japa';
+import { Counter, LanguageCode } from '@/types/japa';
 import { formatReminderTime } from '@/utils/date';
 
 export default function CounterFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const palette = useThemePalette();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   const existing = useJapaStore((s) => (id ? s.counters.find((c) => c.id === id) : undefined));
   const createCounter = useJapaStore((s) => s.createCounter);
@@ -64,6 +69,8 @@ export default function CounterFormScreen() {
   const [showTimePicker, setShowTimePicker] = useState(false);
 
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryLang, setLibraryLang] = useState<LanguageCode>(language);
+  const [librarySearch, setLibrarySearch] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -126,15 +133,30 @@ export default function CounterFormScreen() {
   );
 
   const applyPreset = (preset: MantraPreset) => {
-    setName(preset.name);
-    setMantraText(preset.mantraText);
-    setTransliteration(preset.transliteration);
-    setMeaning(preset.meaning);
+    const localized = getLocalizedPreset(preset, libraryLang);
+    setName(localized.name);
+    setMantraText(localized.mantraText);
+    setTransliteration(localized.transliteration);
+    setMeaning(localized.meaning);
     setColor(preset.color);
     setIcon(preset.icon);
     setBeadsPerMalaText(String(preset.defaultBeads));
     setLibraryOpen(false);
   };
+
+  const filteredLibrary = useMemo(() => {
+    const q = librarySearch.trim().toLowerCase();
+    if (!q) return MANTRA_LIBRARY;
+    return MANTRA_LIBRARY.filter(
+      (item) =>
+        item.names.en.toLowerCase().includes(q) ||
+        item.names.hi.toLowerCase().includes(q) ||
+        item.names.te.toLowerCase().includes(q) ||
+        item.transliteration.toLowerCase().includes(q) ||
+        item.scripts.hi.toLowerCase().includes(q) ||
+        item.scripts.te.toLowerCase().includes(q)
+    );
+  }, [librarySearch]);
 
   const reminderDateObj = useMemo(() => {
     const [h, m] = reminderTime.split(':').map(Number);
@@ -222,7 +244,10 @@ export default function CounterFormScreen() {
           {/* Mantra Library Trigger */}
           <Pressable
             accessibilityRole="button"
-            onPress={() => setLibraryOpen(true)}
+            onPress={() => {
+              setLibraryLang(language);
+              setLibraryOpen(true);
+            }}
             style={[
               styles.libraryBanner,
               { backgroundColor: `${color}16`, borderColor: `${color}45` },
@@ -608,7 +633,7 @@ export default function CounterFormScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Mantra Library Modal */}
+      {/* Mantra & Shloka Library Modal */}
       <Modal
         visible={libraryOpen}
         animationType="slide"
@@ -616,7 +641,7 @@ export default function CounterFormScreen() {
         onRequestClose={() => setLibraryOpen(false)}>
         <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
           <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
-            <Text style={[styles.topTitle, { color: palette.text }]}>
+            <Text style={[styles.topTitle, { color: palette.text, flex: 1 }]} numberOfLines={1}>
               {t('choose_from_library')}
             </Text>
             <Pressable onPress={() => setLibraryOpen(false)} style={styles.topBtn}>
@@ -624,32 +649,93 @@ export default function CounterFormScreen() {
             </Pressable>
           </View>
 
+          <View style={styles.libraryControls}>
+            <View
+              style={[
+                styles.librarySearchBox,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}>
+              <Ionicons name="search" size={18} color={palette.textMuted} />
+              <TextInput
+                value={librarySearch}
+                onChangeText={setLibrarySearch}
+                placeholder={t('library_search_placeholder')}
+                placeholderTextColor={palette.textMuted}
+                style={[styles.librarySearchInput, { color: palette.text }]}
+              />
+              {librarySearch ? (
+                <Pressable onPress={() => setLibrarySearch('')}>
+                  <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            <View style={styles.libraryLangRow}>
+              {(
+                [
+                  { id: 'te', label: t('script_telugu') },
+                  { id: 'hi', label: t('script_devanagari') },
+                  { id: 'en', label: t('script_english') },
+                ] as { id: LanguageCode; label: string }[]
+              ).map((opt) => {
+                const active = libraryLang === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => setLibraryLang(opt.id)}
+                    style={[
+                      styles.libraryLangPill,
+                      { backgroundColor: active ? color : palette.surfaceMuted },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.libraryLangText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
           <ScrollView contentContainerStyle={styles.libraryList}>
-            {MANTRA_LIBRARY.map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => applyPreset(item)}
-                style={[
-                  styles.libraryItem,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <View style={styles.libraryItemTop}>
-                  <Text style={[styles.libraryItemName, { color: item.color }]}>
-                    {item.name}
+            {filteredLibrary.map((item) => {
+              const localized = getLocalizedPreset(item, libraryLang);
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => applyPreset(item)}
+                  style={[
+                    styles.libraryItem,
+                    { backgroundColor: palette.surface, borderColor: palette.border },
+                  ]}>
+                  <View style={styles.libraryItemTop}>
+                    <Text style={[styles.libraryItemName, { color: item.color, flex: 1 }]}>
+                      {localized.name}
+                    </Text>
+                    <Ionicons name="add-circle-outline" size={22} color={item.color} />
+                  </View>
+                  <Text
+                    style={[
+                      styles.libraryItemMantra,
+                      {
+                        color: palette.text,
+                        fontFamily: getScriptFontFamily(localized.mantraText, 'serif'),
+                      },
+                    ]}>
+                    {localized.mantraText}
                   </Text>
-                  <Ionicons name="add-circle-outline" size={22} color={item.color} />
-                </View>
-                <Text style={[styles.libraryItemMantra, { color: palette.text }]}>
-                  {item.mantraText}
-                </Text>
-                <Text style={[styles.libraryItemTranslit, { color: palette.textSecondary }]}>
-                  {item.transliteration}
-                </Text>
-                <Text style={[styles.libraryItemMeaning, { color: palette.textMuted }]}>
-                  {item.meaning}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text style={[styles.libraryItemTranslit, { color: palette.textSecondary }]}>
+                    {localized.transliteration}
+                  </Text>
+                  <Text style={[styles.libraryItemMeaning, { color: palette.textMuted }]}>
+                    {localized.meaning}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -843,6 +929,41 @@ const styles = StyleSheet.create({
   },
   timeChipText: {
     fontSize: 14,
+    fontWeight: '700',
+  },
+  libraryControls: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 6,
+    gap: 10,
+  },
+  librarySearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    minHeight: 42,
+  },
+  librarySearchInput: {
+    flex: 1,
+    fontSize: 14.5,
+    paddingVertical: 6,
+  },
+  libraryLangRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  libraryLangPill: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  libraryLangText: {
+    fontSize: 12.5,
     fontWeight: '700',
   },
   libraryList: {

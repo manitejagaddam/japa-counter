@@ -26,6 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { MalaBeadsVisual } from '@/components/MalaBeadsVisual';
 import { ProgressRing } from '@/components/ProgressRing';
+import { getScriptFontFamily } from '@/constants/themes';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
@@ -392,6 +393,7 @@ export default function CountingScreen() {
                 styles.mantraText,
                 {
                   color: palette.text,
+                  fontFamily: getScriptFontFamily(counter.mantraText, 'serif'),
                   fontSize: settings.mantraFontSize,
                   lineHeight: Math.round(settings.mantraFontSize * 1.42),
                 },

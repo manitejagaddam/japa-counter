@@ -135,3 +135,19 @@ export const COUNTER_ICONS: CounterIconOption[] = [
 export const BEAD_PRESETS = [9, 27, 54, 108, 1008] as const;
 
 export const DEFAULT_MILESTONES = [1, 11, 21, 51, 108] as const;
+
+/**
+ * Selects the matching serif or sans script font family for Telugu or Devanagari text.
+ */
+export function getScriptFontFamily(
+  text: string,
+  variant: 'serif' | 'sans' = 'serif'
+): string | undefined {
+  if (/[\u0C00-\u0C7F]/.test(text)) {
+    return variant === 'serif' ? 'NotoSerifTelugu_600SemiBold' : 'NotoSansTelugu_500Medium';
+  }
+  if (/[\u0900-\u097F]/.test(text)) {
+    return variant === 'serif' ? 'NotoSerifDevanagari_600SemiBold' : 'NotoSansDevanagari_500Medium';
+  }
+  return undefined;
+}

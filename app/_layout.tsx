@@ -3,7 +3,13 @@ import {
   NotoSansDevanagari_500Medium,
   NotoSansDevanagari_700Bold,
 } from '@expo-google-fonts/noto-sans-devanagari';
+import {
+  NotoSansTelugu_400Regular,
+  NotoSansTelugu_500Medium,
+  NotoSansTelugu_700Bold,
+} from '@expo-google-fonts/noto-sans-telugu';
 import { NotoSerifDevanagari_600SemiBold } from '@expo-google-fonts/noto-serif-devanagari';
+import { NotoSerifTelugu_600SemiBold } from '@expo-google-fonts/noto-serif-telugu';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -34,6 +40,10 @@ export default function RootLayout() {
     NotoSansDevanagari_500Medium,
     NotoSansDevanagari_700Bold,
     NotoSerifDevanagari_600SemiBold,
+    NotoSansTelugu_400Regular,
+    NotoSansTelugu_500Medium,
+    NotoSansTelugu_700Bold,
+    NotoSerifTelugu_600SemiBold,
   });
 
   useEffect(() => {

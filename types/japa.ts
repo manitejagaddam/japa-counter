@@ -1,5 +1,5 @@
 export type ThemeMode = 'light' | 'dark' | 'amoled' | 'saffron';
-export type LanguageCode = 'en' | 'hi';
+export type LanguageCode = 'en' | 'hi' | 'te';
 export type SoundChoice = 'bell' | 'bowl' | 'click' | 'none';
 export type HapticIntensity = 'light' | 'medium' | 'heavy';
 export type CountingVisualMode = 'ring' | 'mala';
