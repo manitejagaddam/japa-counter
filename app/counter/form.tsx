@@ -193,12 +193,9 @@ export default function CounterFormScreen() {
     if (!q) return MANTRA_LIBRARY;
     return MANTRA_LIBRARY.filter(
       (item) =>
-        item.names.en.toLowerCase().includes(q) ||
-        item.names.hi.toLowerCase().includes(q) ||
-        item.names.te.toLowerCase().includes(q) ||
-        item.transliteration.toLowerCase().includes(q) ||
-        item.scripts.hi.toLowerCase().includes(q) ||
-        item.scripts.te.toLowerCase().includes(q)
+        Object.values(item.names).some((v) => v?.toLowerCase().includes(q)) ||
+        Object.values(item.scripts).some((v) => v?.toLowerCase().includes(q)) ||
+        item.transliteration.toLowerCase().includes(q)
     );
   }, [librarySearch]);
 
@@ -830,12 +827,18 @@ export default function CounterFormScreen() {
               ) : null}
             </View>
 
-            <View style={styles.libraryLangRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.libraryLangRow}>
               {(
                 [
-                  { id: 'te', label: t('script_telugu') },
-                  { id: 'hi', label: t('script_devanagari') },
-                  { id: 'en', label: t('script_english') },
+                  { id: 'te', label: 'తెలుగు' },
+                  { id: 'hi', label: 'हिन्दी' },
+                  { id: 'ta', label: 'தமிழ்' },
+                  { id: 'kn', label: 'ಕನ್ನಡ' },
+                  { id: 'ml', label: 'മലയാളം' },
+                  { id: 'en', label: 'English' },
                 ] as { id: LanguageCode; label: string }[]
               ).map((opt) => {
                 const active = libraryLang === opt.id;
@@ -857,7 +860,7 @@ export default function CounterFormScreen() {
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
           </View>
 
           <ScrollView contentContainerStyle={styles.libraryList}>
@@ -1121,9 +1124,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   libraryLangPill: {
-    flex: 1,
     paddingVertical: 8,
-    paddingHorizontal: 8,
+    paddingHorizontal: 14,
     borderRadius: 12,
     alignItems: 'center',
   },

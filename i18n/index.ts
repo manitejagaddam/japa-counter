@@ -1,12 +1,18 @@
 import { LanguageCode } from '@/types/japa';
 import { en, TranslationKey } from './en';
 import { hi } from './hi';
+import { kn } from './kn';
+import { ml } from './ml';
+import { ta } from './ta';
 import { te } from './te';
 
-const dictionaries: Partial<Record<LanguageCode, Record<TranslationKey, string>>> = {
+const dictionaries: Record<LanguageCode, Record<TranslationKey, string>> = {
   en,
   hi,
   te,
+  ta,
+  kn,
+  ml,
 };
 
 export function translate(

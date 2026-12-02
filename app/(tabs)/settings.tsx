@@ -127,6 +127,9 @@ export default function SettingsScreen() {
     { id: 'en', label: t('lang_en') },
     { id: 'hi', label: t('lang_hi') },
     { id: 'te', label: t('lang_te') },
+    { id: 'ta', label: t('lang_ta') },
+    { id: 'kn', label: t('lang_kn') },
+    { id: 'ml', label: t('lang_ml') },
   ];
 
   const activeReminders = counters.filter((c) => !c.archived);

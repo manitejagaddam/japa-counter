@@ -146,6 +146,15 @@ export function getScriptFontFamily(
   if (/[\u0C00-\u0C7F]/.test(text)) {
     return variant === 'serif' ? 'NotoSerifTelugu_600SemiBold' : 'NotoSansTelugu_500Medium';
   }
+  if (/[\u0B80-\u0BFF]/.test(text)) {
+    return 'NotoSansTamil_500Medium';
+  }
+  if (/[\u0C80-\u0CFF]/.test(text)) {
+    return 'NotoSansKannada_500Medium';
+  }
+  if (/[\u0D00-\u0D7F]/.test(text)) {
+    return 'NotoSansMalayalam_500Medium';
+  }
   if (/[\u0900-\u097F]/.test(text)) {
     return variant === 'serif' ? 'NotoSerifDevanagari_600SemiBold' : 'NotoSansDevanagari_500Medium';
   }
