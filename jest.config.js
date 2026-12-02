@@ -12,6 +12,7 @@ module.exports = {
         tsconfig: {
           jsx: 'react',
           esModuleInterop: true,
+          types: ['jest', 'node'],
         },
       },
     ],

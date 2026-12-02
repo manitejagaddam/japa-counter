@@ -1,0 +1,654 @@
+import { create } from 'zustand';
+import {
+  DEFAULT_SETTINGS,
+  deleteCounterById,
+  importBackupPayload,
+  loadAllData,
+  persistCountBatch,
+  resetAllDatabaseData,
+  saveCounter,
+  saveSettings,
+  updateCounterOrders,
+} from '@/db/database';
+import { AppSettings, BackupPayload, Counter, CounterInput, DailyLog } from '@/types/japa';
+import {
+  applyResetCurrentMala,
+  applyTapIncrement,
+  applyUndo,
+  normalizeBeadsPerMala,
+  normalizeStepSize,
+  TapIncrementResult,
+} from '@/utils/counting';
+import { formatLocalDate } from '@/utils/date';
+import {
+  cancelAllReminders,
+  cancelCounterReminder,
+  scheduleCounterReminder,
+} from '@/utils/notifications';
+
+const dirtyCounterIds = new Set<string>();
+const dirtyLogKeys = new Set<string>();
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function makeId(): string {
+  return `ctr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function logKey(counterId: string, date: string): string {
+  return `${counterId}::${date}`;
+}
+
+function sortCounters(list: Counter[]): Counter[] {
+  return [...list].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
+export interface JapaStoreState {
+  initialized: boolean;
+  counters: Counter[];
+  dailyLogs: DailyLog[];
+  settings: AppSettings;
+  todayDate: string;
+  undoStackByCounter: Record<string, number[]>;
+  pausedAtMalaByCounter: Record<string, boolean>;
+
+  initialize: () => Promise<void>;
+  refreshTodayDate: () => void;
+  flushPendingWrites: () => Promise<void>;
+
+  tapCounter: (counterId: string, customStep?: number) => TapIncrementResult | null;
+  resumeFromMalaPause: (counterId: string) => void;
+  undoLastTap: (counterId: string) => boolean;
+  resetCurrentMala: (counterId: string) => void;
+  resetCounterTotal: (counterId: string) => void;
+  setCounterTotalCount: (counterId: string, exactTotal: number) => void;
+  adjustCounterCount: (counterId: string, delta: number) => void;
+
+  createCounter: (input: CounterInput) => Promise<Counter>;
+  updateCounter: (id: string, patch: Partial<CounterInput> & { archived?: boolean }) => Promise<void>;
+  deleteCounter: (id: string) => Promise<void>;
+  togglePinCounter: (id: string) => Promise<void>;
+  toggleArchiveCounter: (id: string) => Promise<void>;
+  reorderCounters: (orderedActiveIds: string[]) => Promise<void>;
+
+  updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  importBackup: (payload: BackupPayload) => Promise<number>;
+  resetAllData: () => Promise<void>;
+}
+
+export const useJapaStore = create<JapaStoreState>((set, get) => {
+  const schedulePersist = () => {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+    }
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      void get().flushPendingWrites();
+    }, 180);
+  };
+
+  return {
+    initialized: false,
+    counters: [],
+    dailyLogs: [],
+    settings: { ...DEFAULT_SETTINGS },
+    todayDate: formatLocalDate(),
+    undoStackByCounter: {},
+    pausedAtMalaByCounter: {},
+
+    initialize: async () => {
+      if (get().initialized) return;
+      const { counters, dailyLogs, settings } = await loadAllData();
+      set({
+        initialized: true,
+        counters: sortCounters(counters),
+        dailyLogs,
+        settings,
+        todayDate: formatLocalDate(),
+      });
+    },
+
+    refreshTodayDate: () => {
+      const current = formatLocalDate();
+      if (get().todayDate !== current) {
+        set({ todayDate: current });
+      }
+    },
+
+    flushPendingWrites: async () => {
+      if (persistTimer) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+      if (dirtyCounterIds.size === 0 && dirtyLogKeys.size === 0) return;
+
+      const state = get();
+      const counterUpdates: Array<{ id: string; totalCount: number; updatedAt: string }> = [];
+      for (const id of dirtyCounterIds) {
+        const c = state.counters.find((item) => item.id === id);
+        if (c) {
+          counterUpdates.push({ id: c.id, totalCount: c.totalCount, updatedAt: c.updatedAt });
+        }
+      }
+
+      const logUpdates: DailyLog[] = [];
+      for (const key of dirtyLogKeys) {
+        const [counterId, date] = key.split('::');
+        const log = state.dailyLogs.find((l) => l.counterId === counterId && l.date === date);
+        if (log) {
+          logUpdates.push(log);
+        }
+      }
+
+      dirtyCounterIds.clear();
+      dirtyLogKeys.clear();
+
+      await persistCountBatch(counterUpdates, logUpdates);
+    },
+
+    tapCounter: (counterId, customStep) => {
+      const state = get();
+      const counterIndex = state.counters.findIndex((c) => c.id === counterId);
+      if (counterIndex === -1) return null;
+
+      const counter = state.counters[counterIndex];
+      const localToday = formatLocalDate();
+      const existingLog = state.dailyLogs.find(
+        (l) => l.counterId === counterId && l.date === localToday
+      );
+      const isPausedAtMala = Boolean(state.pausedAtMalaByCounter[counterId]);
+
+      const result = applyTapIncrement({
+        totalCount: counter.totalCount,
+        beadsPerMala: counter.beadsPerMala,
+        stepSize: customStep ?? counter.stepSize,
+        stopAtTarget: counter.stopAtTarget,
+        isPausedAtMala,
+        dailyLogCount: existingLog?.count ?? 0,
+        dailyLogMalas: existingLog?.malasCompleted ?? 0,
+        milestones: state.settings.milestones,
+      });
+
+      if (result.blocked) {
+        return result;
+      }
+
+      const nowIso = new Date().toISOString();
+      const updatedCounter: Counter = {
+        ...counter,
+        totalCount: result.newTotalCount,
+        updatedAt: nowIso,
+      };
+
+      const nextCounters = [...state.counters];
+      nextCounters[counterIndex] = updatedCounter;
+
+      const nextLogs = [...state.dailyLogs];
+      const existingLogIdx = nextLogs.findIndex(
+        (l) => l.counterId === counterId && l.date === localToday
+      );
+      const updatedLog: DailyLog = {
+        counterId,
+        date: localToday,
+        count: result.newDailyLogCount,
+        malasCompleted: result.newDailyLogMalas,
+      };
+      if (existingLogIdx >= 0) {
+        nextLogs[existingLogIdx] = updatedLog;
+      } else {
+        nextLogs.unshift(updatedLog);
+      }
+
+      const prevStack = state.undoStackByCounter[counterId] ?? [];
+      const nextStack = [...prevStack.slice(-49), result.actualDelta];
+
+      const shouldPause =
+        result.malaCompletedNow && (counter.pauseOnCompletion || counter.stopAtTarget);
+
+      set({
+        counters: nextCounters,
+        dailyLogs: nextLogs,
+        todayDate: localToday,
+        undoStackByCounter: {
+          ...state.undoStackByCounter,
+          [counterId]: nextStack,
+        },
+        pausedAtMalaByCounter: shouldPause
+          ? { ...state.pausedAtMalaByCounter, [counterId]: true }
+          : state.pausedAtMalaByCounter,
+      });
+
+      dirtyCounterIds.add(counterId);
+      dirtyLogKeys.add(logKey(counterId, localToday));
+      schedulePersist();
+
+      return result;
+    },
+
+    resumeFromMalaPause: (counterId) => {
+      set((state) => ({
+        pausedAtMalaByCounter: {
+          ...state.pausedAtMalaByCounter,
+          [counterId]: false,
+        },
+      }));
+    },
+
+    undoLastTap: (counterId) => {
+      const state = get();
+      const counterIdx = state.counters.findIndex((c) => c.id === counterId);
+      if (counterIdx === -1) return false;
+
+      const stack = state.undoStackByCounter[counterId] ?? [];
+      if (stack.length === 0) return false;
+
+      const lastDelta = stack[stack.length - 1];
+      const counter = state.counters[counterIdx];
+      const localToday = formatLocalDate();
+      const existingLogIdx = state.dailyLogs.findIndex(
+        (l) => l.counterId === counterId && l.date === localToday
+      );
+      const existingLog = existingLogIdx >= 0 ? state.dailyLogs[existingLogIdx] : null;
+
+      const undoRes = applyUndo({
+        totalCount: counter.totalCount,
+        beadsPerMala: counter.beadsPerMala,
+        lastDelta,
+        dailyLogCount: existingLog?.count ?? 0,
+        dailyLogMalas: existingLog?.malasCompleted ?? 0,
+      });
+
+      const nextCounters = [...state.counters];
+      nextCounters[counterIdx] = {
+        ...counter,
+        totalCount: undoRes.newTotalCount,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const nextLogs = [...state.dailyLogs];
+      if (existingLogIdx >= 0) {
+        nextLogs[existingLogIdx] = {
+          counterId,
+          date: localToday,
+          count: undoRes.newDailyLogCount,
+          malasCompleted: undoRes.newDailyLogMalas,
+        };
+        dirtyLogKeys.add(logKey(counterId, localToday));
+      }
+
+      set({
+        counters: nextCounters,
+        dailyLogs: nextLogs,
+        undoStackByCounter: {
+          ...state.undoStackByCounter,
+          [counterId]: stack.slice(0, -1),
+        },
+        pausedAtMalaByCounter: {
+          ...state.pausedAtMalaByCounter,
+          [counterId]: false,
+        },
+      });
+
+      dirtyCounterIds.add(counterId);
+      schedulePersist();
+      return true;
+    },
+
+    resetCurrentMala: (counterId) => {
+      const state = get();
+      const counterIdx = state.counters.findIndex((c) => c.id === counterId);
+      if (counterIdx === -1) return;
+
+      const counter = state.counters[counterIdx];
+      const localToday = formatLocalDate();
+      const existingLogIdx = state.dailyLogs.findIndex(
+        (l) => l.counterId === counterId && l.date === localToday
+      );
+      const existingLog = existingLogIdx >= 0 ? state.dailyLogs[existingLogIdx] : null;
+
+      const res = applyResetCurrentMala(
+        counter.totalCount,
+        counter.beadsPerMala,
+        existingLog?.count ?? 0
+      );
+
+      const nextCounters = [...state.counters];
+      nextCounters[counterIdx] = {
+        ...counter,
+        totalCount: res.newTotalCount,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const nextLogs = [...state.dailyLogs];
+      if (existingLogIdx >= 0) {
+        nextLogs[existingLogIdx] = {
+          ...nextLogs[existingLogIdx],
+          count: res.newDailyLogCount,
+        };
+        dirtyLogKeys.add(logKey(counterId, localToday));
+      }
+
+      set({
+        counters: nextCounters,
+        dailyLogs: nextLogs,
+        pausedAtMalaByCounter: {
+          ...state.pausedAtMalaByCounter,
+          [counterId]: false,
+        },
+      });
+
+      dirtyCounterIds.add(counterId);
+      schedulePersist();
+    },
+
+    resetCounterTotal: (counterId) => {
+      const state = get();
+      const counterIdx = state.counters.findIndex((c) => c.id === counterId);
+      if (counterIdx === -1) return;
+
+      const counter = state.counters[counterIdx];
+      const nextCounters = [...state.counters];
+      nextCounters[counterIdx] = {
+        ...counter,
+        totalCount: 0,
+        updatedAt: new Date().toISOString(),
+      };
+
+      set({
+        counters: nextCounters,
+        undoStackByCounter: {
+          ...state.undoStackByCounter,
+          [counterId]: [],
+        },
+        pausedAtMalaByCounter: {
+          ...state.pausedAtMalaByCounter,
+          [counterId]: false,
+        },
+      });
+
+      dirtyCounterIds.add(counterId);
+      schedulePersist();
+    },
+
+    setCounterTotalCount: (counterId, exactTotal) => {
+      const state = get();
+      const counterIdx = state.counters.findIndex((c) => c.id === counterId);
+      if (counterIdx === -1) return;
+
+      const safeTotal = Math.max(0, Math.floor(exactTotal));
+      const counter = state.counters[counterIdx];
+      const nextCounters = [...state.counters];
+      nextCounters[counterIdx] = {
+        ...counter,
+        totalCount: safeTotal,
+        updatedAt: new Date().toISOString(),
+      };
+
+      set({
+        counters: nextCounters,
+        pausedAtMalaByCounter: {
+          ...state.pausedAtMalaByCounter,
+          [counterId]: false,
+        },
+      });
+
+      dirtyCounterIds.add(counterId);
+      schedulePersist();
+    },
+
+    adjustCounterCount: (counterId, delta) => {
+      if (delta === 0) return;
+      if (delta > 0) {
+        get().tapCounter(counterId, delta);
+        return;
+      }
+      const state = get();
+      const counterIdx = state.counters.findIndex((c) => c.id === counterId);
+      if (counterIdx === -1) return;
+
+      const counter = state.counters[counterIdx];
+      const localToday = formatLocalDate();
+      const existingLogIdx = state.dailyLogs.findIndex(
+        (l) => l.counterId === counterId && l.date === localToday
+      );
+      const existingLog = existingLogIdx >= 0 ? state.dailyLogs[existingLogIdx] : null;
+
+      const undoRes = applyUndo({
+        totalCount: counter.totalCount,
+        beadsPerMala: counter.beadsPerMala,
+        lastDelta: Math.abs(delta),
+        dailyLogCount: existingLog?.count ?? 0,
+        dailyLogMalas: existingLog?.malasCompleted ?? 0,
+      });
+
+      const nextCounters = [...state.counters];
+      nextCounters[counterIdx] = {
+        ...counter,
+        totalCount: undoRes.newTotalCount,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const nextLogs = [...state.dailyLogs];
+      if (existingLogIdx >= 0) {
+        nextLogs[existingLogIdx] = {
+          counterId,
+          date: localToday,
+          count: undoRes.newDailyLogCount,
+          malasCompleted: undoRes.newDailyLogMalas,
+        };
+        dirtyLogKeys.add(logKey(counterId, localToday));
+      }
+
+      set({
+        counters: nextCounters,
+        dailyLogs: nextLogs,
+        pausedAtMalaByCounter: {
+          ...state.pausedAtMalaByCounter,
+          [counterId]: false,
+        },
+      });
+
+      dirtyCounterIds.add(counterId);
+      schedulePersist();
+    },
+
+    createCounter: async (input) => {
+      await get().flushPendingWrites();
+      const now = new Date().toISOString();
+      const existing = get().counters;
+      const maxOrder = existing.reduce((max, c) => Math.max(max, c.sortOrder), -1);
+
+      let counter: Counter = {
+        id: makeId(),
+        name: input.name.trim(),
+        mantraText: input.mantraText?.trim() ?? '',
+        transliteration: input.transliteration?.trim() ?? '',
+        meaning: input.meaning?.trim() ?? '',
+        beadsPerMala: normalizeBeadsPerMala(input.beadsPerMala ?? 108),
+        totalCount: Math.max(0, Math.floor(input.totalCount ?? 0)),
+        dailyGoalMalas: input.dailyGoalMalas ?? null,
+        color: input.color ?? '#C26D27',
+        icon: input.icon ?? 'om',
+        pinned: Boolean(input.pinned),
+        archived: false,
+        sortOrder: maxOrder + 1,
+        createdAt: now,
+        updatedAt: now,
+        hapticsEnabled: input.hapticsEnabled ?? true,
+        soundEnabled: input.soundEnabled ?? true,
+        bellOnCompletion: input.bellOnCompletion ?? true,
+        stepSize: normalizeStepSize(input.stepSize ?? 1),
+        stopAtTarget: input.stopAtTarget ?? false,
+        pauseOnCompletion: input.pauseOnCompletion ?? false,
+        reminderEnabled: input.reminderEnabled ?? false,
+        reminderTime: input.reminderTime ?? '07:00',
+        reminderMessage: input.reminderMessage?.trim() || null,
+        notificationId: null,
+      };
+
+      if (counter.reminderEnabled) {
+        const notifId = await scheduleCounterReminder(counter);
+        counter = { ...counter, notificationId: notifId };
+      }
+
+      await saveCounter(counter);
+      set((state) => ({
+        counters: sortCounters([...state.counters, counter]),
+      }));
+
+      return counter;
+    },
+
+    updateCounter: async (id, patch) => {
+      await get().flushPendingWrites();
+      const existing = get().counters.find((c) => c.id === id);
+      if (!existing) return;
+
+      let updated: Counter = {
+        ...existing,
+        name: patch.name !== undefined ? patch.name.trim() : existing.name,
+        mantraText: patch.mantraText !== undefined ? patch.mantraText.trim() : existing.mantraText,
+        transliteration:
+          patch.transliteration !== undefined
+            ? patch.transliteration.trim()
+            : existing.transliteration,
+        meaning: patch.meaning !== undefined ? patch.meaning.trim() : existing.meaning,
+        beadsPerMala:
+          patch.beadsPerMala !== undefined
+            ? normalizeBeadsPerMala(patch.beadsPerMala)
+            : existing.beadsPerMala,
+        totalCount:
+          patch.totalCount !== undefined
+            ? Math.max(0, Math.floor(patch.totalCount))
+            : existing.totalCount,
+        dailyGoalMalas:
+          patch.dailyGoalMalas !== undefined ? patch.dailyGoalMalas : existing.dailyGoalMalas,
+        color: patch.color ?? existing.color,
+        icon: patch.icon ?? existing.icon,
+        pinned: patch.pinned !== undefined ? patch.pinned : existing.pinned,
+        archived: patch.archived !== undefined ? patch.archived : existing.archived,
+        hapticsEnabled:
+          patch.hapticsEnabled !== undefined ? patch.hapticsEnabled : existing.hapticsEnabled,
+        soundEnabled: patch.soundEnabled !== undefined ? patch.soundEnabled : existing.soundEnabled,
+        bellOnCompletion:
+          patch.bellOnCompletion !== undefined
+            ? patch.bellOnCompletion
+            : existing.bellOnCompletion,
+        stepSize:
+          patch.stepSize !== undefined ? normalizeStepSize(patch.stepSize) : existing.stepSize,
+        stopAtTarget: patch.stopAtTarget !== undefined ? patch.stopAtTarget : existing.stopAtTarget,
+        pauseOnCompletion:
+          patch.pauseOnCompletion !== undefined
+            ? patch.pauseOnCompletion
+            : existing.pauseOnCompletion,
+        reminderEnabled:
+          patch.reminderEnabled !== undefined ? patch.reminderEnabled : existing.reminderEnabled,
+        reminderTime:
+          patch.reminderTime !== undefined ? patch.reminderTime : existing.reminderTime,
+        reminderMessage:
+          patch.reminderMessage !== undefined
+            ? patch.reminderMessage?.trim() || null
+            : existing.reminderMessage,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const notifId = await scheduleCounterReminder(updated);
+      updated = { ...updated, notificationId: notifId };
+
+      await saveCounter(updated);
+      set((state) => ({
+        counters: sortCounters(state.counters.map((c) => (c.id === id ? updated : c))),
+      }));
+    },
+
+    deleteCounter: async (id) => {
+      await get().flushPendingWrites();
+      const target = get().counters.find((c) => c.id === id);
+      if (target?.notificationId) {
+        await cancelCounterReminder(target.notificationId);
+      }
+      await deleteCounterById(id);
+      set((state) => ({
+        counters: state.counters.filter((c) => c.id !== id),
+        dailyLogs: state.dailyLogs.filter((l) => l.counterId !== id),
+      }));
+    },
+
+    togglePinCounter: async (id) => {
+      const target = get().counters.find((c) => c.id === id);
+      if (!target) return;
+      await get().updateCounter(id, { pinned: !target.pinned });
+    },
+
+    toggleArchiveCounter: async (id) => {
+      const target = get().counters.find((c) => c.id === id);
+      if (!target) return;
+      await get().updateCounter(id, { archived: !target.archived });
+    },
+
+    reorderCounters: async (orderedIds) => {
+      const orderMap = new Map<string, number>();
+      orderedIds.forEach((id, idx) => orderMap.set(id, idx));
+
+      const updates: Array<{ id: string; sortOrder: number }> = [];
+      const nextCounters = get().counters.map((c) => {
+        const nextOrder = orderMap.get(c.id);
+        if (nextOrder !== undefined) {
+          updates.push({ id: c.id, sortOrder: nextOrder });
+          return { ...c, sortOrder: nextOrder };
+        }
+        return c;
+      });
+
+      set({ counters: sortCounters(nextCounters) });
+      await updateCounterOrders(updates);
+    },
+
+    updateSettings: async (patch) => {
+      const nextSettings: AppSettings = {
+        ...get().settings,
+        ...patch,
+      };
+      set({ settings: nextSettings });
+      await saveSettings(nextSettings);
+    },
+
+    importBackup: async (payload) => {
+      await get().flushPendingWrites();
+      await cancelAllReminders();
+      await importBackupPayload(payload);
+      const { counters, dailyLogs, settings } = await loadAllData();
+      set({
+        counters: sortCounters(counters),
+        dailyLogs,
+        settings,
+        undoStackByCounter: {},
+        pausedAtMalaByCounter: {},
+      });
+      return counters.length;
+    },
+
+    resetAllData: async () => {
+      if (persistTimer) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+      dirtyCounterIds.clear();
+      dirtyLogKeys.clear();
+      await cancelAllReminders();
+      await resetAllDatabaseData();
+      const freshSettings: AppSettings = { ...DEFAULT_SETTINGS, onboardingCompleted: true };
+      await saveSettings(freshSettings);
+      set({
+        counters: [],
+        dailyLogs: [],
+        settings: freshSettings,
+        undoStackByCounter: {},
+        pausedAtMalaByCounter: {},
+      });
+    },
+  };
+});
