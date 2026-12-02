@@ -397,8 +397,13 @@ export default function HomeScreen() {
         transparent
         animationType="slide"
         onRequestClose={() => setMenuCounter(null)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setMenuCounter(null)}>
+        <View style={styles.sheetBackdrop}>
           <Pressable
+            accessibilityLabel={t('close')}
+            style={styles.sheetDismissArea}
+            onPress={() => setMenuCounter(null)}
+          />
+          <View
             style={[
               styles.sheetCard,
               {
@@ -406,8 +411,7 @@ export default function HomeScreen() {
                 borderColor: palette.border,
                 paddingBottom: Math.max(20, insets.bottom + 8),
               },
-            ]}
-            onPress={() => {}}>
+            ]}>
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: palette.text }]} numberOfLines={1}>
                 {menuCounter?.name ?? ''}
@@ -479,8 +483,8 @@ export default function HomeScreen() {
               <Ionicons name="trash-outline" size={20} color={palette.danger} />
               <Text style={[styles.sheetRowText, { color: palette.danger }]}>{t('delete')}</Text>
             </Pressable>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -649,6 +653,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
+  },
+  sheetDismissArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   sheetCard: {
     borderTopLeftRadius: 24,

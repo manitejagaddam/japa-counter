@@ -686,17 +686,18 @@ export default function CountingScreen() {
         </View>
 
         {/* Huge Instant Tap Surface */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}. ${t('tap_to_count')}`}
-          onPressIn={handleTap}
-          style={[
-            styles.tapSurface,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-            },
-          ]}>
+        <View style={styles.tapPadWrap}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}. ${t('tap_to_count')}`}
+            onPressIn={handleTap}
+            style={[
+              styles.tapSurface,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+              },
+            ]}>
           {/* Subtle mala completion banner */}
           {malaBannerCount !== null ? (
             <View
@@ -828,6 +829,7 @@ export default function CountingScreen() {
           </View>
 
           <Text style={[styles.tapHint, { color: palette.textMuted }]}>{t('tap_to_count')}</Text>
+          </Pressable>
 
           {/* Pause / Stop at Target Overlay */}
           {isPausedAtMala ? (
@@ -852,7 +854,7 @@ export default function CountingScreen() {
               </Pressable>
             </View>
           ) : null}
-        </Pressable>
+        </View>
 
         {/* Bottom Controls Bar (mirrors cleanly in Left-Handed mode) */}
         {!fullScreen ? (
@@ -994,8 +996,13 @@ export default function CountingScreen() {
         transparent
         animationType="slide"
         onRequestClose={() => setDisplaySheetOpen(false)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setDisplaySheetOpen(false)}>
+        <View style={styles.sheetBackdrop}>
           <Pressable
+            accessibilityLabel={t('close')}
+            style={styles.sheetDismissArea}
+            onPress={() => setDisplaySheetOpen(false)}
+          />
+          <View
             style={[
               styles.sheetCard,
               {
@@ -1004,8 +1011,7 @@ export default function CountingScreen() {
                 maxHeight: Math.round(height * 0.84),
                 paddingBottom: Math.max(20, insets.bottom + 8),
               },
-            ]}
-            onPress={() => {}}>
+            ]}>
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: palette.text }]} numberOfLines={1}>
                 {counter.name}
@@ -1272,8 +1278,8 @@ export default function CountingScreen() {
               </Pressable>
             </View>
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
 
       {/* Manual Count Edit Modal */}
@@ -1658,12 +1664,16 @@ const styles = StyleSheet.create({
     width: 1,
     height: 24,
   },
+  tapPadWrap: {
+    flex: 1,
+    position: 'relative',
+    marginVertical: 6,
+  },
   tapSurface: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    marginVertical: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 26,
@@ -1857,6 +1867,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
+  },
+  sheetDismissArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   sheetCard: {
     borderTopLeftRadius: 26,

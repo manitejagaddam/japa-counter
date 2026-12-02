@@ -107,17 +107,7 @@ export const CounterCard = React.memo(function CounterCard({
   const firstMantraLine = counter.mantraText ? counter.mantraText.split('\n')[0] : '';
 
   const cardInner = (
-    <Pressable
-      accessibilityRole={previewMode ? undefined : 'button'}
-      accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}`}
-      onPress={() => {
-        if (previewMode || isDragging) return;
-        if (translateX.get() < -10) {
-          closeSwipe();
-          return;
-        }
-        onPress?.();
-      }}
+    <View
       style={[
         styles.card,
         {
@@ -127,50 +117,61 @@ export const CounterCard = React.memo(function CounterCard({
           shadowColor: palette.cardShadow,
         },
       ]}>
-      <View style={styles.leftCol}>
-        <CounterIcon icon={counter.icon} color={color} size={46} />
-        <View style={styles.textCol}>
-          <View style={styles.titleRow}>
-            <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
-              {counter.name || t('field_name_placeholder')}
-            </Text>
-            {counter.pinned ? (
-              <Ionicons name="pin" size={14} color={color} />
+      <Pressable
+        accessibilityRole={previewMode ? undefined : 'button'}
+        accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}`}
+        onPress={() => {
+          if (previewMode || isDragging) return;
+          if (translateX.get() < -10) {
+            closeSwipe();
+            return;
+          }
+          onPress?.();
+        }}
+        style={styles.cardMainArea}>
+        <View style={styles.leftCol}>
+          <CounterIcon icon={counter.icon} color={color} size={46} />
+          <View style={styles.textCol}>
+            <View style={styles.titleRow}>
+              <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
+                {counter.name || t('field_name_placeholder')}
+              </Text>
+              {counter.pinned ? (
+                <Ionicons name="pin" size={14} color={color} />
+              ) : null}
+            </View>
+
+            {firstMantraLine ? (
+              <Text
+                style={[
+                  styles.mantraPreview,
+                  {
+                    color: palette.textSecondary,
+                    fontFamily: getScriptFontFamily(firstMantraLine, 'sans'),
+                  },
+                ]}
+                numberOfLines={1}>
+                {firstMantraLine}
+              </Text>
             ) : null}
-          </View>
 
-          {firstMantraLine ? (
-            <Text
-              style={[
-                styles.mantraPreview,
-                {
-                  color: palette.textSecondary,
-                  fontFamily: getScriptFontFamily(firstMantraLine, 'sans'),
-                },
-              ]}
-              numberOfLines={1}>
-              {firstMantraLine}
-            </Text>
-          ) : null}
-
-          <View style={styles.metaRow}>
-            <Text style={[styles.metaChip, { color }]}>
-              {progress.malasCompleted}{' '}
-              {progress.malasCompleted === 1 ? t('mala_label') : t('malas_label')}
-            </Text>
-            <Text style={[styles.metaDot, { color: palette.textMuted }]}>•</Text>
-            <Text style={[styles.metaText, { color: palette.textMuted }]}>
-              {t('total_label')}: {counter.totalCount}
-            </Text>
-            <Text style={[styles.metaDot, { color: palette.textMuted }]}>•</Text>
-            <Text style={[styles.metaText, { color: palette.textMuted }]}>
-              {t('today_label')}: {todayCount}
-            </Text>
+            <View style={styles.metaRow}>
+              <Text style={[styles.metaChip, { color }]}>
+                {progress.malasCompleted}{' '}
+                {progress.malasCompleted === 1 ? t('mala_label') : t('malas_label')}
+              </Text>
+              <Text style={[styles.metaDot, { color: palette.textMuted }]}>•</Text>
+              <Text style={[styles.metaText, { color: palette.textMuted }]}>
+                {t('total_label')}: {counter.totalCount}
+              </Text>
+              <Text style={[styles.metaDot, { color: palette.textMuted }]}>•</Text>
+              <Text style={[styles.metaText, { color: palette.textMuted }]}>
+                {t('today_label')}: {todayCount}
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      <View style={styles.rightCol}>
         <ProgressRing
           size={60}
           strokeWidth={5}
@@ -186,35 +187,37 @@ export const CounterCard = React.memo(function CounterCard({
             </Text>
           </View>
         </ProgressRing>
-        {!previewMode && (onTogglePin || onOpenMenu) ? (
-          <View style={styles.cardTrailingBtns}>
-            {onTogglePin ? (
-              <Pressable
-                accessibilityLabel={counter.pinned ? t('unpin') : t('pin')}
-                hitSlop={8}
-                onPress={onTogglePin}
-                style={styles.pinBtn}>
-                <Ionicons
-                  name={counter.pinned ? 'pin' : 'pin-outline'}
-                  size={15}
-                  color={counter.pinned ? color : palette.textMuted}
-                />
-              </Pressable>
-            ) : null}
-            {onOpenMenu ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${counter.name} options`}
-                hitSlop={10}
-                onPress={onOpenMenu}
-                style={styles.pinBtn}>
-                <Ionicons name="ellipsis-vertical" size={16} color={palette.textMuted} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-    </Pressable>
+      </Pressable>
+
+      {!previewMode && (onTogglePin || onOpenMenu) ? (
+        <View style={styles.cardTrailingBtns}>
+          {onTogglePin ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={counter.pinned ? t('unpin') : t('pin')}
+              hitSlop={8}
+              onPress={onTogglePin}
+              style={styles.pinBtn}>
+              <Ionicons
+                name={counter.pinned ? 'pin' : 'pin-outline'}
+                size={15}
+                color={counter.pinned ? color : palette.textMuted}
+              />
+            </Pressable>
+          ) : null}
+          {onOpenMenu ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${counter.name} options`}
+              hitSlop={10}
+              onPress={onOpenMenu}
+              style={styles.pinBtn}>
+              <Ionicons name="ellipsis-vertical" size={16} color={palette.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
   );
 
   if (previewMode) {
@@ -328,11 +331,18 @@ const styles = StyleSheet.create({
     padding: 15,
     borderRadius: 20,
     borderWidth: 1,
-    gap: 10,
+    gap: 6,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 1,
     shadowRadius: 8,
     elevation: 2,
+  },
+  cardMainArea: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
   },
   leftCol: {
     flex: 1,
@@ -379,11 +389,6 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 12,
     fontVariant: ['tabular-nums'],
-  },
-  rightCol: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
   },
   ringTextWrap: {
     alignItems: 'center',
