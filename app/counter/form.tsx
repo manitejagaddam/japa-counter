@@ -549,7 +549,7 @@ export default function CounterFormScreen() {
                     {t('reminder_time')}
                   </Text>
                   <Pressable
-                    onPress={() => setShowTimePicker(true)}
+                    onPress={() => setShowTimePicker((v) => !v)}
                     style={[styles.timeChip, { backgroundColor: `${color}1F` }]}>
                     <Ionicons name="time-outline" size={16} color={color} />
                     <Text style={[styles.timeChipText, { color }]}>
@@ -558,7 +558,7 @@ export default function CounterFormScreen() {
                   </Pressable>
                 </View>
 
-                {showTimePicker ? (
+                {showTimePicker && Platform.OS !== 'web' ? (
                   <DateTimePicker
                     value={reminderDateObj}
                     mode="time"
@@ -573,6 +573,19 @@ export default function CounterFormScreen() {
                         setReminderTime(`${hh}:${mm}`);
                       }
                     }}
+                  />
+                ) : null}
+
+                {showTimePicker && Platform.OS === 'web' ? (
+                  <TextInput
+                    value={reminderTime}
+                    onChangeText={setReminderTime}
+                    placeholder="07:00"
+                    placeholderTextColor={palette.textMuted}
+                    style={[
+                      styles.input,
+                      { color: palette.text, borderColor: palette.border, backgroundColor: palette.background },
+                    ]}
                   />
                 ) : null}
 

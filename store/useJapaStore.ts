@@ -29,6 +29,7 @@ import {
 const dirtyCounterIds = new Set<string>();
 const dirtyLogKeys = new Set<string>();
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let persistChain: Promise<void> = Promise.resolve();
 
 function makeId(): string {
   return `ctr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -123,30 +124,35 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         clearTimeout(persistTimer);
         persistTimer = null;
       }
-      if (dirtyCounterIds.size === 0 && dirtyLogKeys.size === 0) return;
+      persistChain = persistChain
+        .catch(() => {})
+        .then(async () => {
+          if (dirtyCounterIds.size === 0 && dirtyLogKeys.size === 0) return;
 
-      const state = get();
-      const counterUpdates: Array<{ id: string; totalCount: number; updatedAt: string }> = [];
-      for (const id of dirtyCounterIds) {
-        const c = state.counters.find((item) => item.id === id);
-        if (c) {
-          counterUpdates.push({ id: c.id, totalCount: c.totalCount, updatedAt: c.updatedAt });
-        }
-      }
+          const state = get();
+          const counterUpdates: { id: string; totalCount: number; updatedAt: string }[] = [];
+          for (const id of dirtyCounterIds) {
+            const c = state.counters.find((item) => item.id === id);
+            if (c) {
+              counterUpdates.push({ id: c.id, totalCount: c.totalCount, updatedAt: c.updatedAt });
+            }
+          }
 
-      const logUpdates: DailyLog[] = [];
-      for (const key of dirtyLogKeys) {
-        const [counterId, date] = key.split('::');
-        const log = state.dailyLogs.find((l) => l.counterId === counterId && l.date === date);
-        if (log) {
-          logUpdates.push(log);
-        }
-      }
+          const logUpdates: DailyLog[] = [];
+          for (const key of dirtyLogKeys) {
+            const [counterId, date] = key.split('::');
+            const log = state.dailyLogs.find((l) => l.counterId === counterId && l.date === date);
+            if (log) {
+              logUpdates.push(log);
+            }
+          }
 
-      dirtyCounterIds.clear();
-      dirtyLogKeys.clear();
+          dirtyCounterIds.clear();
+          dirtyLogKeys.clear();
 
-      await persistCountBatch(counterUpdates, logUpdates);
+          await persistCountBatch(counterUpdates, logUpdates);
+        });
+      await persistChain;
     },
 
     tapCounter: (counterId, customStep) => {
