@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.japacounter.app",
       "infoPlist": {
-        "UIBackgroundModes": []
+        "UIBackgroundModes": ["audio"]
       }
     },
     "android": {
@@ -52,7 +52,7 @@
         {
           "microphonePermission": false,
           "recordAudioAndroid": false,
-          "enableBackgroundPlayback": false,
+          "enableBackgroundPlayback": true,
           "enableBackgroundRecording": false
         }
       ],

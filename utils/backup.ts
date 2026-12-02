@@ -126,6 +126,56 @@ export async function exportCsvLogsToShareSheet(
   return true;
 }
 
+export interface AutoBackupEntry {
+  fileName: string;
+  date: string;
+  uri: string;
+}
+
+export function parseBackupJson(rawText: string): BackupPayload {
+  const parsed = JSON.parse(rawText) as Partial<BackupPayload>;
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    !Array.isArray(parsed.counters) ||
+    !Array.isArray(parsed.dailyLogs) ||
+    !parsed.settings
+  ) {
+    throw new Error('Invalid backup structure');
+  }
+  return parsed as BackupPayload;
+}
+
+export function listAutoBackups(): AutoBackupEntry[] {
+  if (Platform.OS === 'web') return [];
+  try {
+    const backupDir = new Directory(Paths.document, 'backups');
+    if (!backupDir.exists) return [];
+    return backupDir
+      .list()
+      .filter(
+        (entry): entry is File =>
+          entry instanceof File &&
+          entry.name.startsWith('japa-auto-') &&
+          entry.name.endsWith('.json')
+      )
+      .map((file) => ({
+        fileName: file.name,
+        date: file.name.replace('japa-auto-', '').replace('.json', ''),
+        uri: file.uri,
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  } catch {
+    return [];
+  }
+}
+
+export async function readAutoBackupPayload(uri: string): Promise<BackupPayload> {
+  const file = new File(uri);
+  const rawText = await file.text();
+  return parseBackupJson(rawText);
+}
+
 export async function runDailyAutoBackup(
   counters: Counter[],
   dailyLogs: DailyLog[],
@@ -304,16 +354,5 @@ export async function pickAndParseBackup(): Promise<BackupPayload | null> {
     rawText = await pickedFile.text();
   }
 
-  const parsed = JSON.parse(rawText) as Partial<BackupPayload>;
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    !Array.isArray(parsed.counters) ||
-    !Array.isArray(parsed.dailyLogs) ||
-    !parsed.settings
-  ) {
-    throw new Error('Invalid backup structure');
-  }
-
-  return parsed as BackupPayload;
+  return parseBackupJson(rawText);
 }

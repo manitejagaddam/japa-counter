@@ -179,6 +179,17 @@ export default function CounterFormScreen() {
     }
   };
 
+  const splitMantraIntoLines = () => {
+    const cleaned = mantraText
+      .split(/[,;।\n]+/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join('\n');
+    if (cleaned) {
+      setMantraText(cleaned);
+    }
+  };
+
   const applyPreset = (preset: MantraPreset) => {
     const localized = getLocalizedPreset(preset, libraryLang);
     setName(localized.name);
@@ -666,6 +677,25 @@ export default function CounterFormScreen() {
                 trackColor={{ true: color }}
               />
             </View>
+
+            {namavaliMode ? (
+              <View style={styles.namavaliHelperRow}>
+                <Text style={[styles.hintText, { color: palette.textSecondary }]}>
+                  {mantraText.split('\n').filter((l) => l.trim()).length} lines detected
+                </Text>
+                <Pressable
+                  onPress={splitMantraIntoLines}
+                  style={[
+                    styles.timeChip,
+                    { backgroundColor: `${color}1F` },
+                  ]}>
+                  <Ionicons name="list-outline" size={14} color={color} />
+                  <Text style={[styles.timeChipText, { color }]}>
+                    Split , / ; / । into lines
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
 
           {/* Sankalpa & Notes */}
@@ -1195,6 +1225,12 @@ const styles = StyleSheet.create({
   audioPickRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+  },
+  namavaliHelperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
   libraryControls: {

@@ -3,6 +3,14 @@ import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { DroneChoice, HapticIntensity, SoundChoice } from '@/types/japa';
 
+function setSafeVolume(player: AudioPlayer, volume: number): void {
+  try {
+    player.volume = Math.max(0.05, Math.min(1, volume));
+  } catch {
+    // Ignore on targets where player volume cannot be mutated
+  }
+}
+
 const SOUND_ASSETS: Record<Exclude<SoundChoice, 'none'>, number> = {
   click: require('../assets/sounds/click.wav'),
   bowl: require('../assets/sounds/bowl.wav'),
@@ -32,16 +40,14 @@ export async function initFeedbackAudio(): Promise<void> {
   try {
     await setAudioModeAsync({
       playsInSilentMode: false,
-      shouldPlayInBackground: false,
+      shouldPlayInBackground: true,
       interruptionMode: 'mixWithOthers',
     });
     const keys = Object.keys(SOUND_ASSETS) as Exclude<SoundChoice, 'none'>[];
     for (const key of keys) {
       try {
         const player = createAudioPlayer(SOUND_ASSETS[key]);
-        if (Platform.OS !== 'web') {
-          player.volume = key === 'click' || key === 'rudraksha' ? 0.65 : 0.85;
-        }
+        setSafeVolume(player, key === 'click' || key === 'rudraksha' ? 0.65 : 0.85);
         loadedPlayers[key] = player;
       } catch {
         // Non-fatal on environments without audio output
@@ -79,9 +85,7 @@ export function startDroneLoop(choice: DroneChoice, volume: number): void {
     return;
   }
   if (activeDronePlayer && activeDroneChoice === choice) {
-    if (Platform.OS !== 'web') {
-      activeDronePlayer.volume = Math.max(0.05, Math.min(1, volume));
-    }
+    setSafeVolume(activeDronePlayer, volume);
     if (!activeDronePlayer.playing) {
       activeDronePlayer.play();
     }
@@ -91,9 +95,7 @@ export function startDroneLoop(choice: DroneChoice, volume: number): void {
   try {
     const player = createAudioPlayer(DRONE_ASSETS[choice]);
     player.loop = true;
-    if (Platform.OS !== 'web') {
-      player.volume = Math.max(0.05, Math.min(1, volume));
-    }
+    setSafeVolume(player, volume);
     player.play();
     activeDronePlayer = player;
     activeDroneChoice = choice;
@@ -104,8 +106,8 @@ export function startDroneLoop(choice: DroneChoice, volume: number): void {
 }
 
 export function updateDroneVolume(volume: number): void {
-  if (activeDronePlayer && Platform.OS !== 'web') {
-    activeDronePlayer.volume = Math.max(0.05, Math.min(1, volume));
+  if (activeDronePlayer) {
+    setSafeVolume(activeDronePlayer, volume);
   }
 }
 

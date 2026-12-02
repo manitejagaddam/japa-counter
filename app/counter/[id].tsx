@@ -147,6 +147,9 @@ export default function CountingScreen() {
   const hardwareTapRef = useRef<() => void>(() => {});
 
   const [displaySheetOpen, setDisplaySheetOpen] = useState(false);
+  const [countdownTargetMin, setCountdownTargetMin] = useState<number | null>(null);
+  const [countdownSecLeft, setCountdownSecLeft] = useState<number | null>(null);
+  const [timerDoneBanner, setTimerDoneBanner] = useState(false);
   const [refPlaying, setRefPlaying] = useState(false);
   const [notesExpanded, setNotesExpanded] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
@@ -240,6 +243,30 @@ export default function CountingScreen() {
       if (unlockIntervalRef.current) clearInterval(unlockIntervalRef.current);
     };
   }, [flushPendingWrites]);
+
+  // Timed Japa session countdown timer
+  useEffect(() => {
+    if (countdownSecLeft === null || countdownSecLeft <= 0 || lockMode || isPausedAtMala) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setCountdownSecLeft((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          const chime = settings.completionSound === 'none' ? 'bowl' : settings.completionSound;
+          playSoundInstant(chime);
+          if (counter?.hapticsEnabled) {
+            triggerMalaCompleteHaptic();
+          }
+          setTimerDoneBanner(true);
+          setTimeout(() => setTimerDoneBanner(false), 4000);
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [countdownSecLeft, lockMode, isPausedAtMala, settings.completionSound, counter?.hapticsEnabled]);
 
   const progress = useMemo(() => {
     if (!counter) return deriveProgress(0, 108);
@@ -727,7 +754,7 @@ export default function CountingScreen() {
                 borderColor: `${counterColor}2E`,
               },
             ]}>
-          {/* Subtle mala completion banner */}
+          {/* Subtle mala completion / timer completion banner */}
           {malaBannerCount !== null ? (
             <View
               style={[
@@ -737,6 +764,17 @@ export default function CountingScreen() {
               <Ionicons name="sparkles" size={15} color={counterColor} />
               <Text style={[styles.malaToastText, { color: counterColor }]}>
                 {t('mala_complete_toast', { count: malaBannerCount })}
+              </Text>
+            </View>
+          ) : timerDoneBanner ? (
+            <View
+              style={[
+                styles.malaToast,
+                { backgroundColor: `${counterColor}1E`, borderColor: counterColor },
+              ]}>
+              <Ionicons name="timer-outline" size={15} color={counterColor} />
+              <Text style={[styles.malaToastText, { color: counterColor }]}>
+                Timed session complete{countdownTargetMin ? ` (${countdownTargetMin}m)` : ''}
               </Text>
             </View>
           ) : null}
@@ -905,6 +943,26 @@ export default function CountingScreen() {
               />
             </View>
             <View style={styles.tapPadTopActions}>
+              {countdownSecLeft !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Session countdown timer"
+                  hitSlop={6}
+                  onPress={() => {
+                    setCountdownTargetMin(null);
+                    setCountdownSecLeft(null);
+                  }}
+                  style={[
+                    styles.pacingBadge,
+                    { backgroundColor: `${counterColor}1E`, borderColor: `${counterColor}55` },
+                  ]}>
+                  <Ionicons name="timer-outline" size={12} color={counterColor} />
+                  <Text style={[styles.pacingBadgeText, { color: counterColor }]}>
+                    {String(Math.floor(countdownSecLeft / 60)).padStart(2, '0')}:
+                    {String(countdownSecLeft % 60).padStart(2, '0')}
+                  </Text>
+                </Pressable>
+              ) : null}
               {counter.pacingIntervalSec ? (
                 <View
                   pointerEvents="none"
@@ -1261,6 +1319,45 @@ export default function CountingScreen() {
                 onValueChange={(v) => void updateSettings({ leftHandedMode: v })}
                 trackColor={{ true: counterColor }}
               />
+            </View>
+
+            {/* Timed Japa Countdown */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                Session Timer
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.segmented}>
+                {([null, 5, 10, 15, 21] as (number | null)[]).map((mins) => {
+                  const active =
+                    mins === null
+                      ? countdownSecLeft === null
+                      : countdownTargetMin === mins && countdownSecLeft !== null;
+                  return (
+                    <Pressable
+                      key={String(mins ?? 'off')}
+                      onPress={() => {
+                        setCountdownTargetMin(mins);
+                        setCountdownSecLeft(mins ? mins * 60 : null);
+                        setTimerDoneBanner(false);
+                      }}
+                      style={[
+                        styles.segBtn,
+                        { backgroundColor: active ? counterColor : palette.surfaceMuted },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {mins === null ? t('drone_none') : `${mins}m`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             </View>
 
             {/* Background Drone */}

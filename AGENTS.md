@@ -49,6 +49,13 @@ This document records the build log, installed addons/packages, important implem
    - Redesigned `app/counter/[id].tsx` with 3-metric HUD, ambient glowing mala pad, active bead halo, live session telemetry pill, inline Drone toggle + Pacing indicator, and 4-button labeled dock.
    - Added built-in 108-name `namavali` presets in `constants/mantras.ts` (*Shiva Ashtottara* & *Venkateswara Ashtottara* across English/IAST, Hindi, and Telugu) with category filter pills (`All | Mantras | Shlokas | 108 Namavali`) and auto-enabling `namavaliMode` in `app/counter/form.tsx`.
    - Upgraded `Stats` segmented period bar + peak bar emphasis, `Home` telemetry header + segmented Active/Archived track, and `Onboarding` outer orbital halo rings.
+11. **Complete Add-Ons Pack & Integration Test Expansion**
+   - Enabled background drone playback (`enableBackgroundPlayback: true`, `UIBackgroundModes: ["audio"]` in `app.json`, `shouldPlayInBackground: true` in `utils/feedback.ts`) and unified Web + Native Drone Volume controls (`setSafeVolume`).
+   - Added In-App Auto-Backup Snapshot Picker (`listAutoBackups`, `readAutoBackupPayload` in `utils/backup.ts` + Restore modal sheet in `app/(tabs)/settings.tsx`).
+   - Expanded `constants/mantras.ts` with 4 more full 108-name Namavali sets (*Ganesha*, *Sri Lakshmi*, *Hanuman*, and *Vishnu* Ashtottara Shatanamavali in English/IAST, Hindi, and Telugu — 6 total 108-name sets) plus a `,` / `;` / `।` line splitter in `app/counter/form.tsx`.
+   - Added Timed Japa Session Countdown Mode (`Off | 5m | 10m | 15m | 21m`) in `app/counter/[id].tsx` with live `MM:SS` HUD chip and completion chime.
+   - Minimized `About & Privacy` in `app/(tabs)/settings.tsx` into a compact collapsible card with `OFFLINE` status pill and icon-led HUD headers.
+   - Added `__tests__/store_and_backup.test.ts` validating 108-line parity across all 6 Namavali presets, sanitization, JSON backup round-trips, and full `useJapaStore` tap/pause/undo/reorder/import workflows.
 
 ---
 
@@ -99,11 +106,8 @@ This document records the build log, installed addons/packages, important implem
 
 ## 4. Suggestions for Future Enhancements
 
-- **True Drag-and-Drop Reorder**: Currently reorder mode uses crisp Move Up / Move Down buttons (to avoid Reanimated 4 conflicts with legacy `react-native-draggable-flatlist`). You can add long-press drag gestures on top of the current `reorderCounters()` store action if desired.
-- **Custom Native Dev Client Volume-Button Plugin**: Write a small Expo Config Plugin for Android `onKeyDown` so Pocket Lock Mode + Volume Down counting works seamlessly eyes-closed.
-- **Real Temple Bell / Rudraksha Recordings**: Replace the synthesized `.wav` chimes in `assets/sounds/` with studio-recorded bronze ghanta and Tibetan singing bowl samples.
-- **Home Screen Widget / Quick Tile**: Expose a native iOS WidgetKit / Android AppWidget showing today's mala progress using a dev build.
-- **Additional Scripts & Languages**: Add Tamil, Kannada, Bengali, Malayalam, and Gujarati i18n files alongside English, Hindi, and Telugu.
+- **Real Studio Audio Samples**: Replace the synthesized `.wav` chimes in `assets/sounds/` with studio-recorded bronze ghanta, Tibetan singing bowl, and acoustic tanpura stems if desired.
+- **iOS Native Extensions (macOS/Xcode Required)**: Add an iOS `WidgetKit` home screen extension (mirroring Android's `JapaSummaryWidgetProvider.kt`) and `MPRemoteCommandCenter` lock-screen media key support once Apple Developer Team signing is configured.
 
 ---
 
@@ -140,4 +144,4 @@ This document records the build log, installed addons/packages, important implem
   - `i18n/en.ts`, `i18n/hi.ts`, `i18n/te.ts`, `i18n/ta.ts`, `i18n/kn.ts`, `i18n/ml.ts`, `i18n/bn.ts`, `i18n/gu.ts`, `i18n/or.ts`, `i18n/index.ts`
 - **Assets & Tests**:
   - `assets/sounds/bell.wav`, `assets/sounds/bowl.wav`, `assets/sounds/click.wav`, `assets/sounds/ghanta.wav`, `assets/sounds/rudraksha.wav`, `assets/sounds/shankha.wav`, `assets/sounds/tanpura.wav`, `assets/sounds/om_drone.wav`
-  - `__tests__/counting.test.ts`
+  - `__tests__/counting.test.ts`, `__tests__/store_and_backup.test.ts`

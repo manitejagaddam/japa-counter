@@ -1,0 +1,147 @@
+/// <reference types="jest" />
+
+jest.mock('react-native', () => ({
+  Platform: { OS: 'web' },
+  NativeModules: {},
+  NativeEventEmitter: jest.fn(() => ({ addListener: jest.fn(() => ({ remove: jest.fn() })) })),
+}));
+
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: jest.fn(),
+}));
+
+jest.mock('expo-file-system', () => ({
+  Directory: jest.fn(),
+  File: jest.fn(),
+  Paths: { document: '/tmp/doc', cache: '/tmp/cache' },
+}));
+
+jest.mock('expo-print', () => ({
+  printAsync: jest.fn(),
+  printToFileAsync: jest.fn(),
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => false),
+  shareAsync: jest.fn(),
+}));
+
+import { MANTRA_LIBRARY } from '../constants/mantras';
+import { DEFAULT_SETTINGS, sanitizeCounter, sanitizeSettings } from '../db/defaults';
+import { useJapaStore } from '../store/useJapaStore';
+import { buildBackupPayload, parseBackupJson } from '../utils/backup';
+
+describe('Mantra Library & 108 Namavali Integrity', () => {
+  test('all built-in 108 Namavali presets contain exact 108 lines in en, hi, and te', () => {
+    const namavalis = MANTRA_LIBRARY.filter((m) => m.category === 'namavali');
+    expect(namavalis.length).toBeGreaterThanOrEqual(6);
+
+    for (const item of namavalis) {
+      expect(item.defaultBeads).toBe(108);
+      for (const lang of ['en', 'hi', 'te'] as const) {
+        const lines = (item.scripts[lang] ?? '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean);
+        expect(lines.length).toBe(108);
+      }
+    }
+  });
+});
+
+describe('Defaults, Sanitization & Backup Parsing', () => {
+  test('sanitizeSettings and sanitizeCounter clamp invalid fields safely', () => {
+    const s = sanitizeSettings({ theme: 'amoled', milestones: [] });
+    expect(s.theme).toBe('amoled');
+    expect(s.milestones).toEqual(DEFAULT_SETTINGS.milestones);
+
+    const c = sanitizeCounter({
+      id: 'c-1',
+      name: 'Test Mantra',
+      beadsPerMala: -5,
+      totalCount: -12,
+      stepSize: 0,
+      pacingIntervalSec: 0,
+      sankalpaTargetCount: -10,
+    });
+    expect(c.beadsPerMala).toBe(108);
+    expect(c.totalCount).toBe(0);
+    expect(c.stepSize).toBe(1);
+    expect(c.pacingIntervalSec).toBeNull();
+    expect(c.sankalpaTargetCount).toBeNull();
+  });
+
+  test('buildBackupPayload and parseBackupJson validate backup schema', () => {
+    const c = sanitizeCounter({ id: 'ctr-1', name: 'Gayatri', totalCount: 108 });
+    const payload = buildBackupPayload(
+      [c],
+      [{ counterId: 'ctr-1', date: '2026-12-02', count: 108, malasCompleted: 1 }],
+      DEFAULT_SETTINGS
+    );
+    const parsed = parseBackupJson(JSON.stringify(payload));
+    expect(parsed.counters).toHaveLength(1);
+    expect(parsed.counters[0].name).toBe('Gayatri');
+    expect(parsed.dailyLogs).toHaveLength(1);
+
+    expect(() => parseBackupJson('{"counters":[]}')).toThrow('Invalid backup structure');
+  });
+});
+
+describe('Japa Store Integration', () => {
+  beforeEach(async () => {
+    await useJapaStore.getState().initialize();
+    await useJapaStore.getState().resetAllData();
+  });
+
+  test('create, tap, pause at mala, resume, undo, reorder, and importBackup', async () => {
+    const store = useJapaStore.getState();
+    const created = await store.createCounter({
+      name: 'Shiva',
+      beadsPerMala: 3,
+      pauseOnCompletion: true,
+    });
+
+    expect(useJapaStore.getState().counters.map((c) => c.id)).toContain(created.id);
+
+    // 3 taps complete 1 mala and trigger pauseOnCompletion
+    useJapaStore.getState().tapCounter(created.id);
+    useJapaStore.getState().tapCounter(created.id);
+    const third = useJapaStore.getState().tapCounter(created.id);
+
+    expect(third?.malaCompletedNow).toBe(true);
+    expect(useJapaStore.getState().pausedAtMalaByCounter[created.id]).toBe(true);
+
+    // Blocked while paused
+    const blockedTap = useJapaStore.getState().tapCounter(created.id);
+    expect(blockedTap?.blocked).toBe(true);
+
+    // Resume & tap again
+    useJapaStore.getState().resumeFromMalaPause(created.id);
+    const fourth = useJapaStore.getState().tapCounter(created.id);
+    expect(fourth?.blocked).toBe(false);
+    expect(fourth?.newTotalCount).toBe(4);
+
+    // Undo reverts back to 3
+    const undone = useJapaStore.getState().undoLastTap(created.id);
+    expect(undone).toBe(true);
+    expect(useJapaStore.getState().counters.find((c) => c.id === created.id)?.totalCount).toBe(3);
+
+    // Create second counter & test reorderCounters with pin invariant
+    const second = await useJapaStore.getState().createCounter({ name: 'Vishnu', pinned: true });
+    await useJapaStore.getState().reorderCounters([created.id, second.id]);
+    const reordered = useJapaStore.getState().counters;
+    expect(reordered[0].id).toBe(created.id);
+    expect(reordered[0].pinned).toBe(true);
+
+    // Import backup restores snapshot cleanly
+    const backup = buildBackupPayload(
+      [sanitizeCounter({ id: 'restored-1', name: 'Restored Japa', totalCount: 54 })],
+      [{ counterId: 'restored-1', date: '2026-12-02', count: 54, malasCompleted: 0 }],
+      { ...DEFAULT_SETTINGS, theme: 'amoled' }
+    );
+    const importedCount = await useJapaStore.getState().importBackup(backup);
+    expect(importedCount).toBe(1);
+    expect(useJapaStore.getState().counters[0].name).toBe('Restored Japa');
+    expect(useJapaStore.getState().settings.theme).toBe('amoled');
+  });
+});

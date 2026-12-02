@@ -29,10 +29,13 @@ import {
   ThemeMode,
 } from '@/types/japa';
 import {
+  AutoBackupEntry,
   exportBackupToShareSheet,
   exportCsvLogsToShareSheet,
   exportPracticeReportPdfToShareSheet,
+  listAutoBackups,
   pickAndParseBackup,
+  readAutoBackupPayload,
 } from '@/utils/backup';
 import {
   isBiometricOrPinAvailable,
@@ -64,8 +67,9 @@ export default function SettingsScreen() {
   const [milestonesInput, setMilestonesInput] = useState(settings.milestones.join(', '));
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [privacyExpanded, setPrivacyExpanded] = useState(false);
+  const [autoSnapshots, setAutoSnapshots] = useState<AutoBackupEntry[]>([]);
   const [pickerModal, setPickerModal] = useState<
-    'language' | 'tapSound' | 'completionSound' | 'export' | null
+    'language' | 'tapSound' | 'completionSound' | 'export' | 'restore' | null
   >(null);
 
   const saveMilestones = () => {
@@ -138,6 +142,23 @@ export default function SettingsScreen() {
       if (!payload) return;
       const count = await importBackup(payload);
       setMilestonesInput(useJapaStore.getState().settings.milestones.join(', '));
+      Alert.alert(t('app_name'), t('import_success', { count }));
+    } catch {
+      Alert.alert(t('app_name'), t('import_error'));
+    }
+  };
+
+  const openSnapshotsSheet = () => {
+    setAutoSnapshots(listAutoBackups());
+    setPickerModal('restore');
+  };
+
+  const handleRestoreSnapshot = async (snapshot: AutoBackupEntry) => {
+    try {
+      const payload = await readAutoBackupPayload(snapshot.uri);
+      const count = await importBackup(payload);
+      setMilestonesInput(useJapaStore.getState().settings.milestones.join(', '));
+      setPickerModal(null);
       Alert.alert(t('app_name'), t('import_success', { count }));
     } catch {
       Alert.alert(t('app_name'), t('import_error'));
@@ -706,6 +727,28 @@ export default function SettingsScreen() {
           </Pressable>
 
           {Platform.OS !== 'web' && (
+            <Pressable
+              onPress={openSnapshotsSheet}
+              style={({ pressed }) => [
+                styles.selectorRow,
+                { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+              ]}>
+              <View style={styles.selectorLeft}>
+                <Ionicons name="time-outline" size={19} color={palette.accent} />
+                <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                  Restore Auto-Backup
+                </Text>
+              </View>
+              <View style={styles.selectorRight}>
+                <Text style={[styles.selectorValue, { color: palette.textSecondary }]}>
+                  {settings.lastAutoBackupDate ?? '7-day'}
+                </Text>
+                <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
+              </View>
+            </Pressable>
+          )}
+
+          {Platform.OS !== 'web' && (
             <View style={[styles.switchRow, { borderColor: palette.border }]}>
               <View style={styles.switchLeft}>
                 <Text style={[styles.switchTitle, { color: palette.text }]}>
@@ -864,7 +907,9 @@ export default function SettingsScreen() {
                     ? t('tap_sound_label')
                     : pickerModal === 'completionSound'
                       ? t('completion_sound_label')
-                      : t('section_data')}
+                      : pickerModal === 'restore'
+                        ? 'Auto-Backup Snapshots'
+                        : t('section_data')}
               </Text>
               <Pressable hitSlop={8} onPress={() => setPickerModal(null)}>
                 <Ionicons name="close" size={22} color={palette.textSecondary} />
@@ -874,7 +919,37 @@ export default function SettingsScreen() {
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.pickerList}>
-              {pickerModal === 'export'
+              {pickerModal === 'restore' ? (
+                autoSnapshots.length === 0 ? (
+                  <Text style={[styles.hintText, { color: palette.textMuted, paddingVertical: 12 }]}>
+                    No local auto-backup snapshots saved yet. Snapshots are created daily.
+                  </Text>
+                ) : (
+                  autoSnapshots.map((snap) => (
+                    <Pressable
+                      key={snap.fileName}
+                      onPress={() => void handleRestoreSnapshot(snap)}
+                      style={({ pressed }) => [
+                        styles.pickerItem,
+                        {
+                          backgroundColor: palette.surfaceMuted,
+                          borderColor: 'transparent',
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}>
+                      <View style={styles.selectorLeft}>
+                        <Ionicons name="archive-outline" size={19} color={palette.accent} />
+                        <Text style={[styles.pickerItemText, { color: palette.text }]}>
+                          {snap.date}
+                        </Text>
+                      </View>
+                      <Text style={[styles.selectorValue, { color: palette.accent }]}>
+                        Restore
+                      </Text>
+                    </Pressable>
+                  ))
+                )
+              ) : pickerModal === 'export'
                 ? (
                     [
                       {
