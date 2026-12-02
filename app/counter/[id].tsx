@@ -642,7 +642,8 @@ export default function CountingScreen() {
                   beadsPerMala={progress.beadsPerMala}
                   color={counterColor}
                   inactiveColor={palette.beadInactive}
-                  trackColor={palette.ringTrack}>
+                  trackColor={palette.ringTrack}
+                  beadStyle={settings.beadStyle}>
                   <View style={styles.beadCenter}>
                     <Text style={[styles.beadCountHero, { color: palette.text }]}>
                       {progress.currentBead}
@@ -893,6 +894,40 @@ export default function CountingScreen() {
                 })}
               </View>
             </View>
+
+            {/* Bead Material */}
+            {settings.visualMode === 'mala' ? (
+              <View style={styles.sheetRow}>
+                <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                  {t('bead_style_label')}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.segmented}>
+                  {(['classic', 'rudraksha', 'tulsi', 'sphatik', 'lotus'] as const).map((bs) => {
+                    const active = settings.beadStyle === bs;
+                    return (
+                      <Pressable
+                        key={bs}
+                        onPress={() => void updateSettings({ beadStyle: bs })}
+                        style={[
+                          styles.segBtn,
+                          { backgroundColor: active ? counterColor : palette.surfaceMuted },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.segText,
+                            { color: active ? '#FFFFFF' : palette.textSecondary },
+                          ]}>
+                          {t(`bead_${bs}`)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
 
             {/* Font size */}
             <View style={styles.sheetRow}>

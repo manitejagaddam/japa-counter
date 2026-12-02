@@ -18,6 +18,7 @@ import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
 import {
+  BeadStyle,
   DroneChoice,
   HapticIntensity,
   LanguageCode,
@@ -114,6 +115,14 @@ export default function SettingsScreen() {
     { id: 'heavy', label: t('haptic_heavy') },
   ];
 
+  const beadOptions: { id: BeadStyle; label: string }[] = [
+    { id: 'classic', label: t('bead_classic') },
+    { id: 'rudraksha', label: t('bead_rudraksha') },
+    { id: 'tulsi', label: t('bead_tulsi') },
+    { id: 'sphatik', label: t('bead_sphatik') },
+    { id: 'lotus', label: t('bead_lotus') },
+  ];
+
   const langOptions: { id: LanguageCode; label: string }[] = [
     { id: 'en', label: t('lang_en') },
     { id: 'hi', label: t('lang_hi') },
@@ -183,6 +192,32 @@ export default function SettingsScreen() {
                 ) : null}
               </Pressable>
             ))}
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+            {t('bead_style_label')}
+          </Text>
+          <View style={styles.chipRow}>
+            {beadOptions.map((opt) => {
+              const selected = settings.beadStyle === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => void updateSettings({ beadStyle: opt.id })}
+                  style={[
+                    styles.chip,
+                    { backgroundColor: selected ? palette.accent : palette.surfaceMuted },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.chipText,
+                      { color: selected ? '#FFFFFF' : palette.text },
+                    ]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>

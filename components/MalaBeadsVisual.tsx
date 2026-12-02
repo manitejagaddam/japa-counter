@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { BeadStyle } from '@/types/japa';
 
 interface MalaBeadsVisualProps {
   size: number;
@@ -9,12 +10,23 @@ interface MalaBeadsVisualProps {
   color: string;
   inactiveColor: string;
   trackColor: string;
+  beadStyle?: BeadStyle;
   children?: React.ReactNode;
 }
 
+const BEAD_PALETTES: Record<
+  Exclude<BeadStyle, 'classic'>,
+  { active: string; inactive: string; rim: string }
+> = {
+  rudraksha: { active: '#7C3E22', inactive: '#B9927C', rim: '#421D0E' },
+  tulsi: { active: '#B67B43', inactive: '#E2C9AA', rim: '#7C4E22' },
+  sphatik: { active: '#88C8DC', inactive: '#DDEFF5', rim: '#5B9EB5' },
+  lotus: { active: '#5B463B', inactive: '#B4A296', rim: '#33251E' },
+};
+
 /**
  * Renders a sacred 108-bead (or custom bead count, capped visually at 108 nodes)
- * circular mala with a Sumero/Guru bead at 12 o'clock and an illuminated active bead.
+ * circular mala with a Sumero/Guru bead at 12 o'clock and material styling.
  */
 export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
   size,
@@ -23,6 +35,7 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
   color,
   inactiveColor,
   trackColor,
+  beadStyle = 'classic',
   children,
 }: MalaBeadsVisualProps) {
   const visualCount = Math.min(108, Math.max(9, beadsPerMala));
@@ -38,7 +51,6 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
   const beads = useMemo(() => {
     const items: { idx: number; cx: number; cy: number }[] = [];
     for (let i = 0; i < visualCount; i++) {
-      // Leave a gentle gap at top (-90 deg) for the Sumero/Guru bead
       const angleOffset = ((i + 1) / (visualCount + 1)) * 2 * Math.PI - Math.PI / 2;
       items.push({
         idx: i + 1,
@@ -50,6 +62,10 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
   }, [visualCount, center, ringRadius]);
 
   const guruY = center - ringRadius - 2;
+  const mat = beadStyle === 'classic' ? null : BEAD_PALETTES[beadStyle];
+  const activeFill = mat ? mat.active : color;
+  const idleFill = mat ? mat.inactive : inactiveColor;
+  const rimColor = mat ? mat.rim : color;
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
@@ -69,8 +85,8 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
           cx={center}
           cy={guruY}
           r={beadRadius + 2.8}
-          fill={filledCount === 0 ? color : trackColor}
-          stroke={color}
+          fill={filledCount === 0 ? activeFill : trackColor}
+          stroke={rimColor}
           strokeWidth={1.5}
         />
 
@@ -84,8 +100,10 @@ export const MalaBeadsVisual = React.memo(function MalaBeadsVisual({
               cx={b.cx}
               cy={b.cy}
               r={isCurrent ? beadRadius + 1.8 : beadRadius}
-              fill={isCompleted ? color : inactiveColor}
-              opacity={isCurrent ? 1 : isCompleted ? 0.88 : 0.65}
+              fill={isCompleted ? activeFill : idleFill}
+              stroke={mat ? rimColor : undefined}
+              strokeWidth={mat ? (isCurrent ? 1.1 : 0.45) : 0}
+              opacity={isCurrent ? 1 : isCompleted ? 0.92 : 0.65}
             />
           );
         })}
