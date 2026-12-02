@@ -62,9 +62,9 @@ export default function SettingsScreen() {
 
   const [milestonesInput, setMilestonesInput] = useState(settings.milestones.join(', '));
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-  const [pickerModal, setPickerModal] = useState<'language' | 'tapSound' | 'completionSound' | null>(
-    null
-  );
+  const [pickerModal, setPickerModal] = useState<
+    'language' | 'tapSound' | 'completionSound' | 'export' | null
+  >(null);
 
   const saveMilestones = () => {
     const parsed = milestonesInput
@@ -558,39 +558,38 @@ export default function SettingsScreen() {
           </Text>
 
           <Pressable
-            onPress={() => void handleExport()}
-            style={[styles.actionBtn, { backgroundColor: `${palette.accent}18` }]}>
-            <Ionicons name="share-outline" size={20} color={palette.accent} />
-            <Text style={[styles.actionBtnText, { color: palette.accent }]}>
-              {t('export_backup')}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => void handleExportCsv()}
-            style={[styles.actionBtn, { backgroundColor: palette.surfaceMuted }]}>
-            <Ionicons name="document-text-outline" size={20} color={palette.text} />
-            <Text style={[styles.actionBtnText, { color: palette.text }]}>
-              {t('export_csv')}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => void handleExportPdf()}
-            style={[styles.actionBtn, { backgroundColor: palette.surfaceMuted }]}>
-            <Ionicons name="print-outline" size={20} color={palette.text} />
-            <Text style={[styles.actionBtnText, { color: palette.text }]}>
-              {t('export_pdf')}
-            </Text>
+            onPress={() => setPickerModal('export')}
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopWidth: 0, paddingTop: 4, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="share-outline" size={19} color={palette.accent} />
+              <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                {t('export_backup').split(' (')[0]}
+              </Text>
+            </View>
+            <View style={styles.selectorRight}>
+              <Text style={[styles.selectorValue, { color: palette.textSecondary }]}>
+                JSON · CSV · PDF
+              </Text>
+              <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
+            </View>
           </Pressable>
 
           <Pressable
             onPress={() => void handleImport()}
-            style={[styles.actionBtn, { backgroundColor: palette.surfaceMuted }]}>
-            <Ionicons name="download-outline" size={20} color={palette.text} />
-            <Text style={[styles.actionBtnText, { color: palette.text }]}>
-              {t('import_backup')}
-            </Text>
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="download-outline" size={19} color={palette.textSecondary} />
+              <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                {t('import_backup')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
           </Pressable>
 
           {Platform.OS !== 'web' && (
@@ -630,11 +629,17 @@ export default function SettingsScreen() {
 
           <Pressable
             onPress={() => setConfirmResetOpen(true)}
-            style={[styles.actionBtn, { backgroundColor: `${palette.danger}18` }]}>
-            <Ionicons name="trash-outline" size={20} color={palette.danger} />
-            <Text style={[styles.actionBtnText, { color: palette.danger }]}>
-              {t('reset_all_data')}
-            </Text>
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="trash-outline" size={19} color={palette.danger} />
+              <Text style={[styles.selectorLabel, { color: palette.danger }]}>
+                {t('reset_all_data')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color={palette.danger} />
           </Pressable>
         </View>
 
@@ -662,16 +667,27 @@ export default function SettingsScreen() {
               void updateSettings({ onboardingCompleted: false });
               router.replace('/onboarding');
             }}
-            style={[styles.actionBtn, { backgroundColor: palette.surfaceMuted }]}>
-            <Ionicons name="albums-outline" size={19} color={palette.text} />
-            <Text style={[styles.actionBtnText, { color: palette.text }]}>
-              {t('replay_onboarding')}
-            </Text>
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopColor: palette.border, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="albums-outline" size={19} color={palette.textSecondary} />
+              <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                {t('replay_onboarding')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color={palette.textMuted} />
           </Pressable>
 
-          <Text style={[styles.versionText, { color: palette.textMuted }]}>
-            {t('version_label')}: {Constants.expoConfig?.version ?? '1.0.0'}
-          </Text>
+          <View style={[styles.selectorRow, { borderTopColor: palette.border }]}>
+            <Text style={[styles.versionText, { color: palette.textMuted }]}>
+              {t('version_label')}
+            </Text>
+            <Text style={[styles.versionText, { color: palette.textSecondary }]}>
+              {Constants.expoConfig?.version ?? '1.0.0'}
+            </Text>
+          </View>
         </View>
       </ScrollView>
 
@@ -726,7 +742,9 @@ export default function SettingsScreen() {
                   ? t('language_label')
                   : pickerModal === 'tapSound'
                     ? t('tap_sound_label')
-                    : t('completion_sound_label')}
+                    : pickerModal === 'completionSound'
+                      ? t('completion_sound_label')
+                      : t('section_data')}
               </Text>
               <Pressable hitSlop={8} onPress={() => setPickerModal(null)}>
                 <Ionicons name="close" size={22} color={palette.textSecondary} />
@@ -736,7 +754,53 @@ export default function SettingsScreen() {
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.pickerList}>
-              {pickerModal === 'language'
+              {pickerModal === 'export'
+                ? (
+                    [
+                      {
+                        id: 'json',
+                        label: t('export_backup'),
+                        icon: 'share-outline' as const,
+                        action: handleExport,
+                      },
+                      {
+                        id: 'csv',
+                        label: t('export_csv'),
+                        icon: 'document-text-outline' as const,
+                        action: handleExportCsv,
+                      },
+                      {
+                        id: 'pdf',
+                        label: t('export_pdf'),
+                        icon: 'print-outline' as const,
+                        action: handleExportPdf,
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => {
+                        setPickerModal(null);
+                        void opt.action();
+                      }}
+                      style={({ pressed }) => [
+                        styles.pickerItem,
+                        {
+                          backgroundColor: palette.surfaceMuted,
+                          borderColor: 'transparent',
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}>
+                      <View style={styles.selectorLeft}>
+                        <Ionicons name={opt.icon} size={20} color={palette.accent} />
+                        <Text style={[styles.pickerItemText, { color: palette.text }]}>
+                          {opt.label}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+                    </Pressable>
+                  ))
+                : pickerModal === 'language'
                 ? langOptions.map((opt) => {
                     const active = settings.language === opt.id;
                     return (
