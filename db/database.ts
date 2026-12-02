@@ -1,26 +1,11 @@
 import * as SQLite from 'expo-sqlite';
-import { DEFAULT_MILESTONES } from '@/constants/themes';
 import { AppSettings, BackupPayload, Counter, DailyLog } from '@/types/japa';
 import { normalizeBeadsPerMala, normalizeStepSize } from '@/utils/counting';
+import { createSeedCounters, DEFAULT_SETTINGS, sanitizeSettings } from './defaults';
+
+export { DEFAULT_SETTINGS };
 
 const DB_NAME = 'japa_counter.db';
-
-export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'saffron',
-  accentColor: '#C26D27',
-  language: 'en',
-  tapSound: 'click',
-  completionSound: 'bell',
-  hapticIntensity: 'medium',
-  milestones: [...DEFAULT_MILESTONES],
-  onboardingCompleted: false,
-  mantraFontSize: 28,
-  showTransliteration: true,
-  showMeaning: true,
-  leftHandedMode: false,
-  keepScreenAwake: false,
-  visualMode: 'mala',
-};
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -98,93 +83,7 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
 }
 
 async function seedInitialCounters(db: SQLite.SQLiteDatabase): Promise<void> {
-  const now = new Date().toISOString();
-  const seeds: Counter[] = [
-    {
-      id: 'seed-om-namah-shivaya',
-      name: 'Morning Shiva Japa',
-      mantraText: 'ॐ नमः शिवाय',
-      transliteration: 'Om Namah Shivaya',
-      meaning: 'I bow to Shiva, the auspicious inner Self and supreme reality.',
-      beadsPerMala: 108,
-      totalCount: 0,
-      dailyGoalMalas: 1,
-      color: '#4B5BA6',
-      icon: 'om',
-      pinned: true,
-      archived: false,
-      sortOrder: 0,
-      createdAt: now,
-      updatedAt: now,
-      hapticsEnabled: true,
-      soundEnabled: true,
-      bellOnCompletion: true,
-      stepSize: 1,
-      stopAtTarget: false,
-      pauseOnCompletion: false,
-      reminderEnabled: false,
-      reminderTime: '07:00',
-      reminderMessage: null,
-      notificationId: null,
-    },
-    {
-      id: 'seed-gayatri-mantra',
-      name: 'Gayatri Mantra',
-      mantraText: 'ॐ भूर्भुवः स्वः\nतत्सवितुर्वरेण्यं\nभर्गो देवस्य धीमहि\nधियो यो नः प्रचोदयात्',
-      transliteration:
-        'Om Bhur Bhuvah Svah\nTat Savitur Varenyam\nBhargo Devasya Dhimahi\nDhiyo Yo Nah Prachodayat',
-      meaning: 'We meditate on the radiant light of the Divine Creator; may it illuminate our intellect.',
-      beadsPerMala: 108,
-      totalCount: 0,
-      dailyGoalMalas: 1,
-      color: '#9E6B1E',
-      icon: 'sun',
-      pinned: false,
-      archived: false,
-      sortOrder: 1,
-      createdAt: now,
-      updatedAt: now,
-      hapticsEnabled: true,
-      soundEnabled: true,
-      bellOnCompletion: true,
-      stepSize: 1,
-      stopAtTarget: false,
-      pauseOnCompletion: false,
-      reminderEnabled: false,
-      reminderTime: '06:30',
-      reminderMessage: null,
-      notificationId: null,
-    },
-    {
-      id: 'seed-hare-krishna',
-      name: 'Hare Krishna Maha Mantra',
-      mantraText: 'हरे कृष्ण हरे कृष्ण\nकृष्ण कृष्ण हरे हरे\nहरे राम हरे राम\nराम राम हरे हरे',
-      transliteration:
-        'Hare Krishna Hare Krishna\nKrishna Krishna Hare Hare\nHare Rama Hare Rama\nRama Rama Hare Hare',
-      meaning: 'O Divine Energy and Lord of Love, please engage me in serene devotion.',
-      beadsPerMala: 108,
-      totalCount: 0,
-      dailyGoalMalas: 2,
-      color: '#C26D27',
-      icon: 'mala',
-      pinned: false,
-      archived: false,
-      sortOrder: 2,
-      createdAt: now,
-      updatedAt: now,
-      hapticsEnabled: true,
-      soundEnabled: true,
-      bellOnCompletion: true,
-      stepSize: 1,
-      stopAtTarget: false,
-      pauseOnCompletion: false,
-      reminderEnabled: false,
-      reminderTime: '19:00',
-      reminderMessage: null,
-      notificationId: null,
-    },
-  ];
-
+  const seeds = createSeedCounters();
   for (const counter of seeds) {
     await insertCounterRow(db, counter);
   }
@@ -323,14 +222,7 @@ export async function loadAllData(): Promise<{
   if (settingsRow?.value) {
     try {
       const parsed = JSON.parse(settingsRow.value) as Partial<AppSettings>;
-      settings = {
-        ...DEFAULT_SETTINGS,
-        ...parsed,
-        milestones:
-          Array.isArray(parsed.milestones) && parsed.milestones.length > 0
-            ? parsed.milestones
-            : [...DEFAULT_MILESTONES],
-      };
+      settings = sanitizeSettings(parsed);
     } catch {
       settings = { ...DEFAULT_SETTINGS };
     }

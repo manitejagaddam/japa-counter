@@ -29,6 +29,10 @@ This document records the build log, installed addons/packages, important implem
    - `npx tsc --noEmit`: fixed RN 0.88 `ColorValue` in `_layout.tsx`, `StyleSheet.absoluteFillObject` -> explicit inset bounds in `CounterCard.tsx` and `[id].tsx`, and `ViewToken` typing in `onboarding.tsx`. **Exited with code 0**.
    - `npm test` (`jest`): **11/11 tests passed** across 1 test suite.
    - `npm run lint` (`expo lint`): auto-configured `eslint.config.js` with `eslint-config-expo@~58.0.4`; fixed React Compiler rules (`SharedValue.set(...)` instead of `.value =` in `useCallback`, removed `useRef().current` access in `onboarding.tsx`, and `Array<T>` -> `T[]`). Re-ran `expo lint`: **0 errors, 0 warnings**.
+7. **Web Bundling Fix (`expo-sqlite` WASM resolution)**
+   - `expo start --web` failed trying to bundle `node_modules/expo-sqlite/web/worker.ts` -> `./wa-sqlite/wa-sqlite.wasm`.
+   - Extracted shared defaults/seeds into `db/defaults.ts` and added `db/database.web.ts` backed by `localStorage`, keeping `db/database.ts` (`expo-sqlite`) strictly for iOS/Android.
+   - Verified `npx expo export --platform web` bundled all 1,589 modules cleanly with exit code 0.
 
 ---
 
@@ -102,7 +106,7 @@ This document records the build log, installed addons/packages, important implem
   - `components/ConfirmModal.tsx`
 - **State & Persistence (`store/`, `db/`)**:
   - `store/useJapaStore.ts`
-  - `db/database.ts`
+  - `db/database.ts`, `db/database.web.ts`, `db/defaults.ts`
 - **Logic & Utilities (`utils/`, `hooks/`, `constants/`, `i18n/`, `types/`)**:
   - `types/japa.ts`
   - `utils/counting.ts`, `utils/date.ts`, `utils/feedback.ts`, `utils/notifications.ts`, `utils/backup.ts`
