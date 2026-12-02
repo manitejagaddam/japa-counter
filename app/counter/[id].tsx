@@ -1,0 +1,1508 @@
+import { Ionicons } from '@expo/vector-icons';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { MalaBeadsVisual } from '@/components/MalaBeadsVisual';
+import { ProgressRing } from '@/components/ProgressRing';
+import { useThemePalette } from '@/hooks/useThemePalette';
+import { useTranslation } from '@/hooks/useTranslation';
+import { useJapaStore } from '@/store/useJapaStore';
+import { calculateCountsPerMinute, deriveProgress } from '@/utils/counting';
+import { formatDuration } from '@/utils/date';
+import {
+  playSoundInstant,
+  triggerMalaCompleteHaptic,
+  triggerMilestoneHaptic,
+  triggerTapHaptic,
+} from '@/utils/feedback';
+
+const STEP_PRESETS = [1, 2, 3, 5, 11];
+
+export default function CountingScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const palette = useThemePalette();
+  const { t } = useTranslation();
+  const { width, height } = useWindowDimensions();
+
+  const counter = useJapaStore((s) => s.counters.find((c) => c.id === id));
+  const todayDate = useJapaStore((s) => s.todayDate);
+  const dailyLogs = useJapaStore((s) => s.dailyLogs);
+  const settings = useJapaStore((s) => s.settings);
+  const undoStack = useJapaStore((s) => (id ? s.undoStackByCounter[id] : undefined));
+  const isPausedAtMala = useJapaStore((s) => (id ? Boolean(s.pausedAtMalaByCounter[id]) : false));
+
+  const tapCounter = useJapaStore((s) => s.tapCounter);
+  const resumeFromMalaPause = useJapaStore((s) => s.resumeFromMalaPause);
+  const undoLastTap = useJapaStore((s) => s.undoLastTap);
+  const resetCurrentMala = useJapaStore((s) => s.resetCurrentMala);
+  const resetCounterTotal = useJapaStore((s) => s.resetCounterTotal);
+  const setCounterTotalCount = useJapaStore((s) => s.setCounterTotalCount);
+  const adjustCounterCount = useJapaStore((s) => s.adjustCounterCount);
+  const updateCounter = useJapaStore((s) => s.updateCounter);
+  const updateSettings = useJapaStore((s) => s.updateSettings);
+  const flushPendingWrites = useJapaStore((s) => s.flushPendingWrites);
+
+  // Session metrics
+  const [sessionCount, setSessionCount] = useState(0);
+  const [sessionSeconds, setSessionSeconds] = useState(0);
+  const sessionStartedRef = useRef<boolean>(false);
+
+  // Modes & overlays
+  const [fullScreen, setFullScreen] = useState(false);
+  const [lockMode, setLockMode] = useState(false);
+  const [unlockProgress, setUnlockProgress] = useState(0);
+  const unlockIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const [displaySheetOpen, setDisplaySheetOpen] = useState(false);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [manualValue, setManualValue] = useState('');
+  const [stepModalOpen, setStepModalOpen] = useState(false);
+  const [customStepInput, setCustomStepInput] = useState('');
+  const [confirmResetMalaOpen, setConfirmResetMalaOpen] = useState(false);
+  const [confirmResetAllOpen, setConfirmResetAllOpen] = useState(false);
+
+  const [malaBannerCount, setMalaBannerCount] = useState<number | null>(null);
+  const [milestoneReached, setMilestoneReached] = useState<number | null>(null);
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Reanimated feedback values
+  const tapScale = useSharedValue(1);
+  const rippleScale = useSharedValue(0.85);
+  const rippleOpacity = useSharedValue(0);
+  const auraScale = useSharedValue(0.9);
+  const auraOpacity = useSharedValue(0);
+
+  // Keep awake synchronization
+  useEffect(() => {
+    const tag = 'japa-counting-screen';
+    if (settings.keepScreenAwake) {
+      void activateKeepAwakeAsync(tag).catch(() => {});
+    } else {
+      try {
+        deactivateKeepAwake(tag);
+      } catch {
+        // Safe no-op if not active
+      }
+    }
+    return () => {
+      try {
+        deactivateKeepAwake(tag);
+      } catch {
+        // Safe cleanup
+      }
+    };
+  }, [settings.keepScreenAwake]);
+
+  // Session timer ticks once user begins chanting in this screen
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (sessionStartedRef.current && !lockMode && !isPausedAtMala) {
+        setSessionSeconds((prev) => prev + 1);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [lockMode, isPausedAtMala]);
+
+  // Flush pending SQLite count writes on unmount
+  useEffect(() => {
+    return () => {
+      void flushPendingWrites();
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+      if (unlockIntervalRef.current) clearInterval(unlockIntervalRef.current);
+    };
+  }, [flushPendingWrites]);
+
+  // TODO (Android Hardware Volume Button Counting):
+  // Expo Managed Workflow / Expo Go does not allow intercepting hardware volume key events
+  // without a native config plugin / custom dev client (e.g., `react-native-keyevent` or
+  // overriding `onKeyDown` in Android `MainActivity.kt`). When ejecting or building with a
+  // custom Dev Client, attach a key listener for KEYCODE_VOLUME_UP / KEYCODE_VOLUME_DOWN here
+  // and invoke `handleTap()`.
+
+  const todayCount = useMemo(() => {
+    if (!id) return 0;
+    return dailyLogs.find((l) => l.counterId === id && l.date === todayDate)?.count ?? 0;
+  }, [dailyLogs, id, todayDate]);
+
+  const progress = useMemo(() => {
+    if (!counter) return deriveProgress(0, 108);
+    return deriveProgress(counter.totalCount, counter.beadsPerMala);
+  }, [counter]);
+
+  const cpm = useMemo(
+    () => calculateCountsPerMinute(sessionCount, sessionSeconds),
+    [sessionCount, sessionSeconds]
+  );
+
+  const ringSize = useMemo(() => {
+    const maxW = Math.min(width - 48, 290);
+    const maxH = fullScreen ? height * 0.42 : height * 0.34;
+    return Math.max(190, Math.min(maxW, maxH));
+  }, [width, height, fullScreen]);
+
+  const handleTap = useCallback(() => {
+    if (!counter || !id || lockMode) return;
+
+    sessionStartedRef.current = true;
+    const result = tapCounter(id);
+    if (!result || result.blocked) return;
+
+    setSessionCount((prev) => prev + result.actualDelta);
+
+    // Instant <50ms tactile + sound feedback
+    if (result.malaCompletedNow) {
+      if (counter.hapticsEnabled) {
+        if (result.milestoneHit) {
+          triggerMilestoneHaptic();
+        } else {
+          triggerMalaCompleteHaptic();
+        }
+      }
+      if (counter.bellOnCompletion) {
+        const bellChoice =
+          settings.completionSound === 'none' ? 'bell' : settings.completionSound;
+        playSoundInstant(bellChoice);
+      }
+
+      // Subtle celebratory aura pulse
+      auraScale.value = 0.92;
+      auraOpacity.value = 0.7;
+      auraScale.value = withTiming(1.16, { duration: 680, easing: Easing.out(Easing.cubic) });
+      auraOpacity.value = withTiming(0, { duration: 700 });
+
+      setMalaBannerCount(result.progress.malasCompleted);
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = setTimeout(() => setMalaBannerCount(null), 2600);
+
+      if (result.milestoneHit) {
+        setMilestoneReached(result.milestoneHit);
+      }
+    } else {
+      if (counter.hapticsEnabled) {
+        triggerTapHaptic(settings.hapticIntensity);
+      }
+      if (counter.soundEnabled && settings.tapSound !== 'none') {
+        playSoundInstant(settings.tapSound);
+      }
+    }
+
+    // Smooth bead press animation
+    tapScale.value = withSequence(
+      withTiming(0.955, { duration: 55 }),
+      withSpring(1, { damping: 14, stiffness: 320 })
+    );
+    rippleScale.value = 0.88;
+    rippleOpacity.value = 0.25;
+    rippleScale.value = withTiming(1.08, { duration: 240, easing: Easing.out(Easing.quad) });
+    rippleOpacity.value = withTiming(0, { duration: 240 });
+  }, [
+    counter,
+    id,
+    lockMode,
+    tapCounter,
+    settings.completionSound,
+    settings.hapticIntensity,
+    settings.tapSound,
+    tapScale,
+    rippleScale,
+    rippleOpacity,
+    auraScale,
+    auraOpacity,
+  ]);
+
+  const tapAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: tapScale.value }],
+  }));
+
+  const rippleAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: rippleScale.value }],
+    opacity: rippleOpacity.value,
+  }));
+
+  const auraAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: auraScale.value }],
+    opacity: auraOpacity.value,
+  }));
+
+  const startUnlockHold = () => {
+    if (unlockIntervalRef.current) clearInterval(unlockIntervalRef.current);
+    const start = Date.now();
+    const duration = 1200;
+    unlockIntervalRef.current = setInterval(() => {
+      const elapsed = Date.now() - start;
+      const pct = Math.min(1, elapsed / duration);
+      setUnlockProgress(pct);
+      if (pct >= 1) {
+        if (unlockIntervalRef.current) clearInterval(unlockIntervalRef.current);
+        unlockIntervalRef.current = null;
+        setLockMode(false);
+        setUnlockProgress(0);
+        triggerTapHaptic('medium');
+      }
+    }, 30);
+  };
+
+  const cancelUnlockHold = () => {
+    if (unlockIntervalRef.current) {
+      clearInterval(unlockIntervalRef.current);
+      unlockIntervalRef.current = null;
+    }
+    setUnlockProgress(0);
+  };
+
+  if (!counter) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+        <View style={styles.missingWrap}>
+          <Pressable onPress={() => router.back()} style={styles.iconBtn}>
+            <Ionicons name="arrow-back" size={24} color={palette.text} />
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const counterColor = counter.color || palette.accent;
+  const canUndo = (undoStack?.length ?? 0) > 0;
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
+      {/* Top Header */}
+      {!fullScreen ? (
+        <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('close')}
+            onPress={() => router.back()}
+            style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
+            <Ionicons name="chevron-back" size={22} color={palette.text} />
+          </Pressable>
+
+          <View style={styles.headerCenter}>
+            <Text style={[styles.counterName, { color: palette.text }]} numberOfLines={1}>
+              {counter.name}
+            </Text>
+          </View>
+
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('keep_awake')}
+              onPress={() => void updateSettings({ keepScreenAwake: !settings.keepScreenAwake })}
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: settings.keepScreenAwake
+                    ? `${counterColor}26`
+                    : palette.surfaceMuted,
+                },
+              ]}>
+              <Ionicons
+                name={settings.keepScreenAwake ? 'sunny' : 'sunny-outline'}
+                size={19}
+                color={settings.keepScreenAwake ? counterColor : palette.textSecondary}
+              />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('lock_mode_active')}
+              onPress={() => setLockMode(true)}
+              style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons name="lock-closed-outline" size={19} color={palette.textSecondary} />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Focus mode"
+              onPress={() => setFullScreen(true)}
+              style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons name="expand-outline" size={19} color={palette.textSecondary} />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Display options"
+              onPress={() => setDisplaySheetOpen(true)}
+              style={[styles.iconBtn, { backgroundColor: palette.surfaceMuted }]}>
+              <Ionicons name="options-outline" size={19} color={palette.textSecondary} />
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.fullScreenTopBar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('fullscreen_exit')}
+            onPress={() => setFullScreen(false)}
+            style={[
+              styles.exitPill,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+            ]}>
+            <Ionicons name="contract-outline" size={16} color={palette.textSecondary} />
+            <Text style={[styles.exitPillText, { color: palette.textSecondary }]}>
+              {t('fullscreen_exit')}
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
+      {/* Upper 1/3: Prominent Mantra Display */}
+      <View style={styles.mantraSection}>
+        <ScrollView
+          contentContainerStyle={styles.mantraScroll}
+          showsVerticalScrollIndicator={false}>
+          {counter.mantraText ? (
+            <Text
+              style={[
+                styles.mantraText,
+                {
+                  color: palette.text,
+                  fontSize: settings.mantraFontSize,
+                  lineHeight: Math.round(settings.mantraFontSize * 1.42),
+                },
+              ]}>
+              {counter.mantraText}
+            </Text>
+          ) : (
+            <Text style={[styles.mantraFallback, { color: palette.text }]}>{counter.name}</Text>
+          )}
+
+          {settings.showTransliteration && counter.transliteration ? (
+            <Text style={[styles.transliteration, { color: counterColor }]}>
+              {counter.transliteration}
+            </Text>
+          ) : null}
+
+          {settings.showMeaning && counter.meaning ? (
+            <Text style={[styles.meaning, { color: palette.textSecondary }]}>
+              {counter.meaning}
+            </Text>
+          ) : null}
+        </ScrollView>
+      </View>
+
+      {/* Lower 2/3: Huge Tap Area + Visual Mala / Ring + Stats */}
+      <View style={styles.lowerZone}>
+        {/* Stats Bar */}
+        <View
+          style={[
+            styles.statsStrip,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}>
+          <View style={styles.statCell}>
+            <Text style={[styles.statVal, { color: counterColor }]}>
+              {progress.malasCompleted}
+            </Text>
+            <Text style={[styles.statLbl, { color: palette.textMuted }]}>
+              {t('malas_label')}
+            </Text>
+          </View>
+          <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
+          <View style={styles.statCell}>
+            <Text style={[styles.statVal, { color: palette.text }]}>{counter.totalCount}</Text>
+            <Text style={[styles.statLbl, { color: palette.textMuted }]}>
+              {t('total_label')}
+            </Text>
+          </View>
+          <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
+          <View style={styles.statCell}>
+            <Text style={[styles.statVal, { color: palette.text }]}>{todayCount}</Text>
+            <Text style={[styles.statLbl, { color: palette.textMuted }]}>
+              {t('today_label')}
+            </Text>
+          </View>
+          <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
+          <View style={styles.statCell}>
+            <Text style={[styles.statVal, { color: palette.text }]}>{sessionCount}</Text>
+            <Text style={[styles.statLbl, { color: palette.textMuted }]}>
+              {t('session_label')}
+            </Text>
+          </View>
+          <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
+          <View style={styles.statCell}>
+            <Text style={[styles.statVal, { color: palette.text }]}>
+              {formatDuration(sessionSeconds)}
+            </Text>
+            <Text style={[styles.statLbl, { color: palette.textMuted }]}>
+              {cpm > 0 ? `${cpm}${t('cpm_unit')}` : t('pace_label')}
+            </Text>
+          </View>
+        </View>
+
+        {/* Huge Instant Tap Surface */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}. ${t('tap_to_count')}`}
+          onPressIn={handleTap}
+          style={styles.tapSurface}>
+          {/* Subtle mala completion banner */}
+          {malaBannerCount !== null ? (
+            <View
+              style={[
+                styles.malaToast,
+                { backgroundColor: `${counterColor}1E`, borderColor: counterColor },
+              ]}>
+              <Ionicons name="sparkles" size={15} color={counterColor} />
+              <Text style={[styles.malaToastText, { color: counterColor }]}>
+                {t('mala_complete_toast', { count: malaBannerCount })}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.visualContainer}>
+            {/* Mala Completion Aura */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.auraRing,
+                {
+                  width: ringSize,
+                  height: ringSize,
+                  borderRadius: ringSize / 2,
+                  borderColor: counterColor,
+                },
+                auraAnimStyle,
+              ]}
+            />
+
+            {/* Tap Ripple */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.rippleCircle,
+                {
+                  width: ringSize * 0.78,
+                  height: ringSize * 0.78,
+                  borderRadius: (ringSize * 0.78) / 2,
+                  backgroundColor: counterColor,
+                },
+                rippleAnimStyle,
+              ]}
+            />
+
+            <Animated.View style={tapAnimStyle}>
+              {settings.visualMode === 'mala' ? (
+                <MalaBeadsVisual
+                  size={ringSize}
+                  currentBead={progress.currentBead}
+                  beadsPerMala={progress.beadsPerMala}
+                  color={counterColor}
+                  inactiveColor={palette.beadInactive}
+                  trackColor={palette.ringTrack}>
+                  <View style={styles.beadCenter}>
+                    <Text style={[styles.beadCountHero, { color: palette.text }]}>
+                      {progress.currentBead}
+                    </Text>
+                    <Text style={[styles.beadTarget, { color: palette.textMuted }]}>
+                      / {progress.beadsPerMala}
+                    </Text>
+                    {counter.stepSize > 1 ? (
+                      <View
+                        style={[
+                          styles.stepPill,
+                          { backgroundColor: `${counterColor}20` },
+                        ]}>
+                        <Text style={[styles.stepPillText, { color: counterColor }]}>
+                          +{counter.stepSize}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </MalaBeadsVisual>
+              ) : (
+                <ProgressRing
+                  size={ringSize}
+                  strokeWidth={14}
+                  progress={progress.progressFraction}
+                  color={counterColor}
+                  trackColor={palette.ringTrack}>
+                  <View style={styles.beadCenter}>
+                    <Text style={[styles.beadCountHero, { color: palette.text }]}>
+                      {progress.currentBead}
+                    </Text>
+                    <Text style={[styles.beadTarget, { color: palette.textMuted }]}>
+                      / {progress.beadsPerMala}
+                    </Text>
+                    {counter.stepSize > 1 ? (
+                      <View
+                        style={[
+                          styles.stepPill,
+                          { backgroundColor: `${counterColor}20` },
+                        ]}>
+                        <Text style={[styles.stepPillText, { color: counterColor }]}>
+                          +{counter.stepSize}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </ProgressRing>
+              )}
+            </Animated.View>
+          </View>
+
+          <Text style={[styles.tapHint, { color: palette.textMuted }]}>{t('tap_to_count')}</Text>
+
+          {/* Pause / Stop at Target Overlay */}
+          {isPausedAtMala ? (
+            <View
+              style={[
+                styles.pauseOverlay,
+                { backgroundColor: `${palette.surfaceElevated}F2`, borderColor: counterColor },
+              ]}>
+              <Ionicons name="checkmark-circle" size={38} color={counterColor} />
+              <Text style={[styles.pauseTitle, { color: palette.text }]}>
+                {t('paused_mala_title')}
+              </Text>
+              <Text style={[styles.pauseDesc, { color: palette.textSecondary }]}>
+                {t('paused_mala_desc')}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('continue_next_mala')}
+                onPress={() => resumeFromMalaPause(counter.id)}
+                style={[styles.resumeBtn, { backgroundColor: counterColor }]}>
+                <Text style={styles.resumeBtnText}>{t('continue_next_mala')}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </Pressable>
+
+        {/* Bottom Controls Bar (mirrors cleanly in Left-Handed mode) */}
+        {!fullScreen ? (
+          <View
+            style={[
+              styles.controlsRow,
+              settings.leftHandedMode && styles.controlsRowMirrored,
+            ]}>
+            {/* Primary thumb cluster */}
+            <View style={styles.controlCluster}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('undo')}
+                disabled={!canUndo}
+                onPress={() => undoLastTap(counter.id)}
+                style={[
+                  styles.ctrlBtn,
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                    opacity: canUndo ? 1 : 0.45,
+                  },
+                ]}>
+                <Ionicons name="arrow-undo" size={18} color={palette.text} />
+                <Text style={[styles.ctrlLabel, { color: palette.textSecondary }]}>
+                  {t('undo')}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Decrement 1"
+                onPress={() => adjustCounterCount(counter.id, -1)}
+                style={[
+                  styles.ctrlBtnSmall,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}>
+                <Ionicons name="remove" size={20} color={palette.text} />
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Increment 1"
+                onPress={() => handleTap()}
+                style={[
+                  styles.ctrlBtnSmall,
+                  { backgroundColor: `${counterColor}20`, borderColor: counterColor },
+                ]}>
+                <Ionicons name="add" size={20} color={counterColor} />
+              </Pressable>
+            </View>
+
+            {/* Secondary cluster */}
+            <View style={styles.controlCluster}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('step_size_title')}
+                onPress={() => {
+                  setCustomStepInput(String(counter.stepSize));
+                  setStepModalOpen(true);
+                }}
+                style={[
+                  styles.ctrlBtn,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}>
+                <Text style={[styles.ctrlValue, { color: counterColor }]}>
+                  +{counter.stepSize}
+                </Text>
+                <Text style={[styles.ctrlLabel, { color: palette.textSecondary }]}>
+                  {t('step_size_title')}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('manual_edit_title')}
+                onPress={() => {
+                  setManualValue(String(counter.totalCount));
+                  setManualModalOpen(true);
+                }}
+                style={[
+                  styles.ctrlBtnSmall,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}>
+                <Ionicons name="create-outline" size={19} color={palette.text} />
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('reset_mala')}
+                onPress={() => setConfirmResetMalaOpen(true)}
+                style={[
+                  styles.ctrlBtnSmall,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}>
+                <Ionicons name="refresh-outline" size={19} color={palette.textSecondary} />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Pocket / Table Lock Overlay */}
+      {lockMode ? (
+        <View style={styles.lockOverlay}>
+          <Ionicons name="lock-closed" size={44} color="#FFFFFF" />
+          <Text style={styles.lockTitle}>{t('lock_mode_active')}</Text>
+          <Text style={styles.lockBeadPreview}>
+            {progress.currentBead} / {progress.beadsPerMala} • {progress.malasCompleted}{' '}
+            {t('malas_label')}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('lock_mode_hint')}
+            onPressIn={startUnlockHold}
+            onPressOut={cancelUnlockHold}
+            style={styles.unlockBtn}>
+            <View style={[styles.unlockFill, { width: `${unlockProgress * 100}%`, backgroundColor: counterColor }]} />
+            <Text style={styles.unlockBtnText}>
+              {unlockProgress > 0 ? t('unlocking') : t('lock_mode_hint')}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Display & Quick Options Sheet */}
+      <Modal
+        visible={displaySheetOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setDisplaySheetOpen(false)}>
+        <Pressable style={styles.sheetBackdrop} onPress={() => setDisplaySheetOpen(false)}>
+          <Pressable
+            style={[
+              styles.sheetCard,
+              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
+            ]}
+            onPress={() => {}}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: palette.text }]}>{counter.name}</Text>
+              <Pressable onPress={() => setDisplaySheetOpen(false)}>
+                <Ionicons name="close" size={24} color={palette.textSecondary} />
+              </Pressable>
+            </View>
+
+            {/* Ring vs 108 Mala toggle */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>Visual Style</Text>
+              <View style={styles.segmented}>
+                {(['mala', 'ring'] as const).map((mode) => {
+                  const active = settings.visualMode === mode;
+                  return (
+                    <Pressable
+                      key={mode}
+                      onPress={() => void updateSettings({ visualMode: mode })}
+                      style={[
+                        styles.segBtn,
+                        {
+                          backgroundColor: active ? counterColor : palette.surfaceMuted,
+                        },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {mode === 'mala' ? t('visual_mala') : t('visual_ring')}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Font size */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                {t('font_size')} ({settings.mantraFontSize})
+              </Text>
+              <View style={styles.segmented}>
+                <Pressable
+                  onPress={() =>
+                    void updateSettings({
+                      mantraFontSize: Math.max(18, settings.mantraFontSize - 2),
+                    })
+                  }
+                  style={[styles.segBtn, { backgroundColor: palette.surfaceMuted }]}>
+                  <Text style={[styles.segText, { color: palette.text }]}>A-</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    void updateSettings({
+                      mantraFontSize: Math.min(42, settings.mantraFontSize + 2),
+                    })
+                  }
+                  style={[styles.segBtn, { backgroundColor: palette.surfaceMuted }]}>
+                  <Text style={[styles.segText, { color: palette.text }]}>A+</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                {t('show_transliteration')}
+              </Text>
+              <Switch
+                value={settings.showTransliteration}
+                onValueChange={(v) => void updateSettings({ showTransliteration: v })}
+                trackColor={{ true: counterColor }}
+              />
+            </View>
+
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                {t('show_meaning')}
+              </Text>
+              <Switch
+                value={settings.showMeaning}
+                onValueChange={(v) => void updateSettings({ showMeaning: v })}
+                trackColor={{ true: counterColor }}
+              />
+            </View>
+
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>{t('one_handed')}</Text>
+              <Switch
+                value={settings.leftHandedMode}
+                onValueChange={(v) => void updateSettings({ leftHandedMode: v })}
+                trackColor={{ true: counterColor }}
+              />
+            </View>
+
+            <View style={styles.sheetDivider} />
+
+            <View style={styles.sheetDangerRow}>
+              <Pressable
+                onPress={() => {
+                  setDisplaySheetOpen(false);
+                  setConfirmResetMalaOpen(true);
+                }}
+                style={[styles.sheetActionBtn, { backgroundColor: palette.surfaceMuted }]}>
+                <Text style={[styles.sheetActionText, { color: palette.text }]}>
+                  {t('reset_mala')}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setDisplaySheetOpen(false);
+                  setConfirmResetAllOpen(true);
+                }}
+                style={[styles.sheetActionBtn, { backgroundColor: `${palette.danger}1F` }]}>
+                <Text style={[styles.sheetActionText, { color: palette.danger }]}>
+                  {t('reset_all')}
+                </Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Manual Count Edit Modal */}
+      <Modal
+        visible={manualModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setManualModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.modalTitle, { color: palette.text }]}>
+              {t('manual_edit_title')}
+            </Text>
+            <Text style={[styles.modalDesc, { color: palette.textSecondary }]}>
+              {t('manual_edit_desc')}
+            </Text>
+            <TextInput
+              value={manualValue}
+              onChangeText={setManualValue}
+              keyboardType="number-pad"
+              autoFocus
+              style={[
+                styles.modalInput,
+                {
+                  color: palette.text,
+                  borderColor: palette.border,
+                  backgroundColor: palette.surface,
+                },
+              ]}
+            />
+            <View style={styles.modalBtns}>
+              <Pressable
+                onPress={() => setManualModalOpen(false)}
+                style={[styles.modalBtn, { backgroundColor: palette.surfaceMuted }]}>
+                <Text style={[styles.modalBtnText, { color: palette.text }]}>{t('cancel')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  const parsed = parseInt(manualValue, 10);
+                  if (!Number.isNaN(parsed) && parsed >= 0) {
+                    setCounterTotalCount(counter.id, parsed);
+                  }
+                  setManualModalOpen(false);
+                }}
+                style={[styles.modalBtn, { backgroundColor: counterColor }]}>
+                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>{t('save')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Step Size Modal */}
+      <Modal
+        visible={stepModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setStepModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.modalTitle, { color: palette.text }]}>
+              {t('setting_step_size')}
+            </Text>
+            <View style={styles.presetWrap}>
+              {STEP_PRESETS.map((step) => {
+                const active = counter.stepSize === step;
+                return (
+                  <Pressable
+                    key={step}
+                    onPress={() => {
+                      void updateCounter(counter.id, { stepSize: step });
+                      setStepModalOpen(false);
+                    }}
+                    style={[
+                      styles.presetChip,
+                      {
+                        backgroundColor: active ? counterColor : palette.surfaceMuted,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.presetChipText,
+                        { color: active ? '#FFFFFF' : palette.text },
+                      ]}>
+                      +{step}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <TextInput
+              value={customStepInput}
+              onChangeText={setCustomStepInput}
+              keyboardType="number-pad"
+              placeholder="Custom step"
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.modalInput,
+                {
+                  color: palette.text,
+                  borderColor: palette.border,
+                  backgroundColor: palette.surface,
+                },
+              ]}
+            />
+            <View style={styles.modalBtns}>
+              <Pressable
+                onPress={() => setStepModalOpen(false)}
+                style={[styles.modalBtn, { backgroundColor: palette.surfaceMuted }]}>
+                <Text style={[styles.modalBtnText, { color: palette.text }]}>{t('cancel')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  const parsed = parseInt(customStepInput, 10);
+                  if (!Number.isNaN(parsed) && parsed >= 1) {
+                    void updateCounter(counter.id, { stepSize: parsed });
+                  }
+                  setStepModalOpen(false);
+                }}
+                style={[styles.modalBtn, { backgroundColor: counterColor }]}>
+                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>{t('save')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Milestone Celebration Modal */}
+      <Modal
+        visible={milestoneReached !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMilestoneReached(null)}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.milestoneCard,
+              { backgroundColor: palette.surfaceElevated, borderColor: counterColor },
+            ]}>
+            <View style={[styles.milestoneBadge, { backgroundColor: `${counterColor}20` }]}>
+              <Ionicons name="sparkles" size={34} color={counterColor} />
+            </View>
+            <Text style={[styles.milestoneTitle, { color: palette.text }]}>
+              {t('milestone_title')}
+            </Text>
+            <Text style={[styles.milestoneBody, { color: palette.textSecondary }]}>
+              {t('milestone_body', {
+                count: milestoneReached ?? 1,
+                name: counter.name,
+              })}
+            </Text>
+            <Pressable
+              onPress={() => setMilestoneReached(null)}
+              style={[styles.milestoneBtn, { backgroundColor: counterColor }]}>
+              <Text style={styles.milestoneBtnText}>{t('done')}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <ConfirmModal
+        visible={confirmResetMalaOpen}
+        title={t('reset_mala_title')}
+        body={t('reset_mala_body')}
+        confirmLabel={t('reset')}
+        cancelLabel={t('cancel')}
+        destructive
+        onCancel={() => setConfirmResetMalaOpen(false)}
+        onConfirm={() => {
+          resetCurrentMala(counter.id);
+          setConfirmResetMalaOpen(false);
+        }}
+      />
+
+      <ConfirmModal
+        visible={confirmResetAllOpen}
+        title={t('reset_all_title')}
+        body={t('reset_all_body', { name: counter.name })}
+        confirmLabel={t('reset')}
+        cancelLabel={t('cancel')}
+        destructive
+        onCancel={() => setConfirmResetAllOpen(false)}
+        onConfirm={() => {
+          resetCounterTotal(counter.id);
+          setSessionCount(0);
+          setSessionSeconds(0);
+          setConfirmResetAllOpen(false);
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+  },
+  missingWrap: {
+    padding: 20,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  headerCenter: {
+    flex: 1,
+  },
+  counterName: {
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullScreenTopBar: {
+    alignItems: 'flex-end',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
+  exitPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  exitPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  mantraSection: {
+    flex: 1,
+    paddingHorizontal: 22,
+    justifyContent: 'center',
+  },
+  mantraScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 8,
+    gap: 8,
+  },
+  mantraText: {
+    fontFamily: Platform.select({
+      ios: 'NotoSerifDevanagari_600SemiBold',
+      android: 'NotoSerifDevanagari_600SemiBold',
+      default: undefined,
+    }),
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  mantraFallback: {
+    fontSize: 26,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  transliteration: {
+    fontSize: 15,
+    fontWeight: '500',
+    textAlign: 'center',
+    lineHeight: 21,
+  },
+  meaning: {
+    fontSize: 13.5,
+    textAlign: 'center',
+    lineHeight: 19,
+    maxWidth: 340,
+  },
+  lowerZone: {
+    flex: 2.1,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    justifyContent: 'space-between',
+  },
+  statsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+  },
+  statCell: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  statVal: {
+    fontSize: 16,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  statLbl: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  statDivider: {
+    width: 1,
+    height: 24,
+  },
+  tapSurface: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    marginVertical: 6,
+  },
+  visualContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  auraRing: {
+    position: 'absolute',
+    borderWidth: 3,
+  },
+  rippleCircle: {
+    position: 'absolute',
+  },
+  beadCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  beadCountHero: {
+    fontSize: 54,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    lineHeight: 60,
+  },
+  beadTarget: {
+    fontSize: 18,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+  },
+  stepPill: {
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  stepPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  tapHint: {
+    marginTop: 8,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  malaToast: {
+    position: 'absolute',
+    top: 4,
+    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  malaToastText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  pauseOverlay: {
+    position: 'absolute',
+    inset: 12,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 10,
+  },
+  pauseTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  pauseDesc: {
+    fontSize: 14.5,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  resumeBtn: {
+    marginTop: 8,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    borderRadius: 16,
+  },
+  resumeBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  controlsRowMirrored: {
+    flexDirection: 'row-reverse',
+  },
+  controlCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  ctrlBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    borderRadius: 15,
+    borderWidth: 1,
+  },
+  ctrlBtnSmall: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctrlValue: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  ctrlLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  lockOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(10, 10, 12, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 28,
+    gap: 14,
+    zIndex: 50,
+  },
+  lockTitle: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  lockBeadPreview: {
+    color: 'rgba(255,255,255,0.72)',
+    fontSize: 16,
+    fontVariant: ['tabular-nums'],
+  },
+  unlockBtn: {
+    marginTop: 18,
+    width: '100%',
+    maxWidth: 280,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
+  unlockFill: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+  },
+  unlockBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheetCard: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderWidth: 1,
+    padding: 20,
+    gap: 14,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sheetLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  segmented: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  segBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  segText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  sheetDivider: {
+    height: 1,
+    backgroundColor: 'rgba(128,128,128,0.18)',
+  },
+  sheetDangerRow: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingBottom: 10,
+  },
+  sheetActionBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetActionText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.52)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 20,
+    gap: 12,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  modalDesc: {
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  modalBtns: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  modalBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  presetWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  presetChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  presetChipText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  milestoneCard: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 26,
+    borderWidth: 1.5,
+    padding: 26,
+    alignItems: 'center',
+    gap: 12,
+  },
+  milestoneBadge: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  milestoneTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  milestoneBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  milestoneBtn: {
+    marginTop: 8,
+    paddingHorizontal: 28,
+    paddingVertical: 13,
+    borderRadius: 16,
+  },
+  milestoneBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+});
