@@ -26,6 +26,22 @@ jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(),
 }));
 
+jest.mock('expo-speech', () => ({
+  speak: jest.fn(),
+  stop: jest.fn(async () => {}),
+}));
+
+jest.mock('expo-sensors', () => ({
+  Accelerometer: {
+    setUpdateInterval: jest.fn(),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+}));
+
+jest.mock('react-native-view-shot', () => ({
+  captureRef: jest.fn(async () => '/tmp/shot.png'),
+}));
+
 import { getDailyQuote, getPresetMeta, MANTRA_LIBRARY } from '../constants/mantras';
 import { COLOR_BLIND_ACCENT_COLORS, THEMES } from '../constants/themes';
 import { DEFAULT_SETTINGS, sanitizeCounter, sanitizeSettings } from '../db/defaults';
@@ -33,6 +49,7 @@ import { useJapaStore } from '../store/useJapaStore';
 import { buildBackupPayload, parseBackupJson } from '../utils/backup';
 import {
   calculateStreaks,
+  estimateSolarTimes,
   formatLocalDate,
   formatReminderTime,
   getLocalHourBucket,
@@ -300,5 +317,37 @@ describe('Japa Store Integration', () => {
     expect(useJapaStore.getState().settings.theme).toBe('saffron');
     expect(useJapaStore.getState().settings.dayRolloverHour).toBe(0);
     expect(useJapaStore.getState().counters.map((x) => x.id)).toContain(kept.id);
+  });
+
+  test('Batch 5: timezone offset, solar times, and final settings sanitization', async () => {
+    // Manual UTC offset shifts midnight UTC cleanly to IST (+330 min = +5:30)
+    const utcMoment = new Date(Date.UTC(2026, 11, 2, 20, 0, 0)); // Dec 2 20:00 UTC -> Dec 3 01:30 IST
+    expect(formatLocalDate(utcMoment, 0, 0)).toBe('2026-12-02');
+    expect(formatLocalDate(utcMoment, 0, 330)).toBe('2026-12-03');
+    expect(formatLocalDate(utcMoment, 4, 330)).toBe('2026-12-02'); // 01:30 AM before 4 AM rollover
+
+    // Solar times estimation produces valid HH:MM strings
+    const solar = estimateSolarTimes(new Date(2026, 11, 2, 12, 0, 0));
+    expect(solar.brahmaMuhurta).toMatch(/^\d{2}:\d{2}$/);
+    expect(solar.sunrise).toMatch(/^\d{2}:\d{2}$/);
+    expect(solar.sunset).toMatch(/^\d{2}:\d{2}$/);
+
+    // Final settings sanitize bounds cleanly
+    const clean = sanitizeSettings({
+      shakeAction: 'count',
+      tapButtonShape: 'orb',
+      timezoneOffsetMin: 330,
+      reminderSoundEnabled: false,
+      streakReminderEnabled: true,
+      persistentSessionNotification: true,
+      quietRespectDnd: true,
+    });
+    expect(clean.shakeAction).toBe('count');
+    expect(clean.tapButtonShape).toBe('orb');
+    expect(clean.timezoneOffsetMin).toBe(330);
+    expect(clean.reminderSoundEnabled).toBe(false);
+    expect(clean.streakReminderEnabled).toBe(true);
+    expect(clean.persistentSessionNotification).toBe(true);
+    expect(clean.quietRespectDnd).toBe(true);
   });
 });

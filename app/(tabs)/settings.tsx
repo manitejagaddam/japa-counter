@@ -301,6 +301,42 @@ export default function SettingsScreen() {
           </View>
 
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+            Tap Pad Visual Style
+          </Text>
+          <View
+            style={[
+              styles.segmentedTrack,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+            ]}>
+            {(
+              [
+                { id: 'ring', lbl: 'Ring' },
+                { id: 'orb', lbl: 'Orb' },
+                { id: 'compact', lbl: 'Compact' },
+              ] as const
+            ).map((opt) => {
+              const selected = (settings.tapButtonShape ?? 'ring') === opt.id;
+              return (
+                <Pressable
+                  key={`shape-${opt.id}`}
+                  onPress={() => void updateSettings({ tapButtonShape: opt.id })}
+                  style={[
+                    styles.segmentedItem,
+                    selected && { backgroundColor: palette.accent },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.segmentedText,
+                      { color: selected ? '#FFFFFF' : palette.textSecondary },
+                    ]}>
+                    {opt.lbl}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('accent_color_label')}
           </Text>
           <View style={styles.swatchRow}>
@@ -613,7 +649,7 @@ export default function SettingsScreen() {
                 Voice Count Cue
               </Text>
               <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
-                Speak milestone bead marks (Web speech)
+                Speak bead milestones aloud offline
               </Text>
             </View>
             <View
@@ -643,6 +679,68 @@ export default function SettingsScreen() {
               })}
             </View>
           </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>
+                Quiet Focus (DND Mute)
+              </Text>
+              <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                Silence audio chimes when DND / silent focus needed
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(settings.quietRespectDnd)}
+              onValueChange={(val) => void updateSettings({ quietRespectDnd: val })}
+              trackColor={{ false: palette.border, true: palette.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          {Platform.OS !== 'web' && (
+            <View style={[styles.switchRow, { borderColor: palette.border }]}>
+              <View style={styles.switchLeft}>
+                <Text style={[styles.switchTitle, { color: palette.text }]}>
+                  Shake Gesture
+                </Text>
+                <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                  Count or reset mala by shaking phone
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.segmentedTrack,
+                  { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                ]}>
+                {(
+                  [
+                    { id: 'none', lbl: 'Off' },
+                    { id: 'count', lbl: '+1' },
+                    { id: 'reset', lbl: 'Reset' },
+                  ] as const
+                ).map((sh) => {
+                  const active = (settings.shakeAction ?? 'none') === sh.id;
+                  return (
+                    <Pressable
+                      key={`shk-${sh.id}`}
+                      onPress={() => void updateSettings({ shakeAction: sh.id })}
+                      style={[
+                        styles.segmentedItem,
+                        active && { backgroundColor: palette.accent },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segmentedText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {sh.lbl}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
 
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
             {t('haptic_intensity_label')}
@@ -888,9 +986,49 @@ export default function SettingsScreen() {
 
           <View style={[styles.switchRow, { borderColor: palette.border }]}>
             <View style={styles.switchLeft}>
-              <Text style={[styles.switchTitle, { color: palette.text }]}>Show Panchang Tithi</Text>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>Timezone Override</Text>
               <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
-                Ekadashi, Purnima & lunar phase
+                Pin fixed UTC offset while traveling
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {[
+                { min: null, lbl: 'Auto' },
+                { min: 330, lbl: 'IST' },
+                { min: 0, lbl: 'UTC' },
+                { min: -300, lbl: 'EST' },
+              ].map((tz) => {
+                const active = (settings.timezoneOffsetMin ?? null) === tz.min;
+                return (
+                  <Pressable
+                    key={`tz-${String(tz.min ?? 'auto')}`}
+                    onPress={() => void updateSettings({ timezoneOffsetMin: tz.min })}
+                    style={[
+                      styles.segmentedItem,
+                      active && { backgroundColor: palette.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentedText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}>
+                      {tz.lbl}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchLeft}>
+              <Text style={[styles.switchTitle, { color: palette.text }]}>Show & Alert Panchang</Text>
+              <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                Ekadashi, Purnima & Amavasya local alerts
               </Text>
             </View>
             <Switch
@@ -900,6 +1038,61 @@ export default function SettingsScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
+
+          {Platform.OS !== 'web' && (
+            <>
+              <View style={[styles.switchRow, { borderColor: palette.border }]}>
+                <View style={styles.switchLeft}>
+                  <Text style={[styles.switchTitle, { color: palette.text }]}>Reminder Sound</Text>
+                  <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                    Play chime on scheduled mantra alerts
+                  </Text>
+                </View>
+                <Switch
+                  value={settings.reminderSoundEnabled !== false}
+                  onValueChange={(val) => void updateSettings({ reminderSoundEnabled: val })}
+                  trackColor={{ false: palette.border, true: palette.accent }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <View style={[styles.switchRow, { borderColor: palette.border }]}>
+                <View style={styles.switchLeft}>
+                  <Text style={[styles.switchTitle, { color: palette.text }]}>
+                    Evening Streak Safeguard
+                  </Text>
+                  <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                    8:30 PM daily nudge to keep streak alive
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(settings.streakReminderEnabled)}
+                  onValueChange={(val) => void updateSettings({ streakReminderEnabled: val })}
+                  trackColor={{ false: palette.border, true: palette.accent }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <View style={[styles.switchRow, { borderColor: palette.border }]}>
+                <View style={styles.switchLeft}>
+                  <Text style={[styles.switchTitle, { color: palette.text }]}>
+                    Live Session Notification
+                  </Text>
+                  <Text style={[styles.switchHint, { color: palette.textMuted }]} numberOfLines={1}>
+                    Pin +1 Bead & count to notification shade
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(settings.persistentSessionNotification)}
+                  onValueChange={(val) =>
+                    void updateSettings({ persistentSessionNotification: val })
+                  }
+                  trackColor={{ false: palette.border, true: palette.accent }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            </>
+          )}
 
           {Platform.OS !== 'web' && (
             <Pressable
@@ -1298,6 +1491,24 @@ export default function SettingsScreen() {
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={palette.accent} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              void updateSettings({ countingCoachmarkSeen: false });
+              Alert.alert(t('app_name'), 'Counting tips will display next time you open a counter.');
+            }}
+            style={({ pressed }) => [
+              styles.selectorRow,
+              { borderTopColor: palette.border, paddingTop: 10, minHeight: 38, opacity: pressed ? 0.72 : 1 },
+            ]}>
+            <View style={styles.selectorLeft}>
+              <Ionicons name="help-circle-outline" size={18} color={palette.textSecondary} />
+              <Text style={[styles.selectorLabel, { color: palette.text }]}>
+                Show Counting Screen Tips Again
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
           </Pressable>
 
           <Pressable

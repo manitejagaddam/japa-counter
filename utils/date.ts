@@ -1,15 +1,31 @@
 /**
- * Formats a Date into local YYYY-MM-DD without UTC drift, optionally respecting
- * a custom late-night sadhana rollover hour (e.g. rolloverHour=4 treats 1am-3:59am as yesterday).
+ * Formats a Date into YYYY-MM-DD without UTC drift, optionally respecting
+ * a custom late-night sadhana rollover hour and/or manual UTC offset in minutes.
  */
-export function formatLocalDate(date: Date = new Date(), rolloverHour: number = 0): string {
-  const effective = new Date(date.getTime());
-  if (rolloverHour > 0 && effective.getHours() < rolloverHour) {
-    effective.setDate(effective.getDate() - 1);
+export function formatLocalDate(
+  date: Date = new Date(),
+  rolloverHour: number = 0,
+  timezoneOffsetMin: number | null = null
+): string {
+  let shifted: Date;
+  if (timezoneOffsetMin !== null && Number.isFinite(timezoneOffsetMin)) {
+    const targetMs = date.getTime() + timezoneOffsetMin * 60000;
+    const dUtc = new Date(targetMs);
+    if (rolloverHour > 0 && dUtc.getUTCHours() < rolloverHour) {
+      dUtc.setUTCDate(dUtc.getUTCDate() - 1);
+    }
+    const year = dUtc.getUTCFullYear();
+    const month = String(dUtc.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(dUtc.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
-  const year = effective.getFullYear();
-  const month = String(effective.getMonth() + 1).padStart(2, '0');
-  const day = String(effective.getDate()).padStart(2, '0');
+  shifted = new Date(date.getTime());
+  if (rolloverHour > 0 && shifted.getHours() < rolloverHour) {
+    shifted.setDate(shifted.getDate() - 1);
+  }
+  const year = shifted.getFullYear();
+  const month = String(shifted.getMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
@@ -254,5 +270,35 @@ export function getOfflinePanchangInfo(date: Date = new Date()): OfflinePanchang
     tithiName,
     specialEvent,
     moonEmoji,
+  };
+}
+
+/**
+ * Estimates seasonal sunrise, Brahma Muhurta (~96 min pre-sunrise), and sunset Sandhya ("HH:MM")
+ * offline from solar declination using an India/mid-latitude seasonal approximation.
+ */
+export function estimateSolarTimes(date: Date = new Date()): {
+  brahmaMuhurta: string;
+  sunrise: string;
+  sunset: string;
+} {
+  const startOfYear = new Date(date.getFullYear(), 0, 1);
+  const dayOfYear = Math.floor((date.getTime() - startOfYear.getTime()) / 86400000) + 1;
+  // ~45 min seasonal half-swing centered around 06:05 sunrise & 18:10 sunset
+  const swingMin = Math.round(28 * Math.sin(((dayOfYear - 80) / 365) * 2 * Math.PI));
+  const sunriseTotal = 6 * 60 + 5 - swingMin;
+  const sunsetTotal = 18 * 60 + 10 + swingMin;
+  const brahmaTotal = Math.max(240, sunriseTotal - 96);
+
+  const fmt = (mins: number) => {
+    const h = Math.floor(mins / 60) % 24;
+    const m = Math.max(0, mins % 60);
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  };
+
+  return {
+    brahmaMuhurta: fmt(brahmaTotal),
+    sunrise: fmt(sunriseTotal),
+    sunset: fmt(sunsetTotal),
   };
 }

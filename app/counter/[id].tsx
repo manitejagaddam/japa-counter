@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Accelerometer } from 'expo-sensors';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -28,6 +29,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { FirstUseGuideOverlay } from '@/components/FirstUseGuideOverlay';
 import { MalaBeadsVisual } from '@/components/MalaBeadsVisual';
 import { ProgressRing } from '@/components/ProgressRing';
 import { getScriptFontFamily } from '@/constants/themes';
@@ -51,10 +53,23 @@ import {
   updateDroneVolume,
 } from '@/utils/feedback';
 import { subscribeProximityCount } from '@/utils/nativeAddons';
+import {
+  dismissPersistentSessionNotification,
+  showPersistentSessionNotification,
+} from '@/utils/notifications';
+import { shareSnapshotCard } from '@/utils/shareCard';
 import { subscribeVolumeKeyCount } from '@/utils/volumeButtons';
 
 const STEP_PRESETS = [1, 2, 3, 5, 11];
 const lastTapByCounter = new Map<string, number>();
+let lastShakeTriggerMs = 0;
+
+function canPassShakeCooldown(): boolean {
+  const now = Date.now();
+  if (now - lastShakeTriggerMs < 950) return false;
+  lastShakeTriggerMs = now;
+  return true;
+}
 
 function canPassTapDebounce(counterId: string, minMs: number): boolean {
   const now = Date.now();
@@ -171,6 +186,8 @@ export default function CountingScreen() {
   const [unlockProgress, setUnlockProgress] = useState(0);
   const unlockIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const hardwareTapRef = useRef<() => void>(() => {});
+  const hardwareResetRef = useRef<() => void>(() => {});
+  const progressSnapshotRef = useRef<React.ComponentRef<typeof View> | null>(null);
 
   const [displaySheetOpen, setDisplaySheetOpen] = useState(false);
   const [countdownTargetMin, setCountdownTargetMin] = useState<number | null>(null);
@@ -323,6 +340,7 @@ export default function CountingScreen() {
       void flushPendingWrites();
       stopDroneLoop();
       stopReferenceAudio();
+      void dismissPersistentSessionNotification();
       if (unlockIntervalRef.current) clearInterval(unlockIntervalRef.current);
       if (holdDelayRef.current) clearTimeout(holdDelayRef.current);
       if (holdRepeatRef.current) clearInterval(holdRepeatRef.current);
@@ -394,13 +412,19 @@ export default function CountingScreen() {
     0.8,
     Math.max(0.42, liveTapRatio ?? userRatio)
   );
+  const isLandscape = width > height + 40;
 
   const ringSize = useMemo(() => {
+    const baseScale = settings.tapButtonShape === 'compact' ? 0.8 : 1;
+    if (isLandscape) {
+      const usableLand = Math.min(height - (fullScreen ? 88 : 152), width * 0.44, 260);
+      return Math.max(128, Math.round(usableLand * baseScale));
+    }
     const maxW = Math.min(width - 56, 296);
     const reservedChrome = fullScreen ? 100 : 215;
     const usableLower = Math.max(185, (height - reservedChrome) * activeTapRatio - 88);
-    return Math.max(146, Math.min(maxW, Math.round(usableLower)));
-  }, [width, height, fullScreen, activeTapRatio]);
+    return Math.max(146, Math.min(maxW, Math.round(usableLower * baseScale)));
+  }, [width, height, fullScreen, activeTapRatio, isLandscape, settings.tapButtonShape]);
 
   const heroFontSize = Math.max(36, Math.round(ringSize * 0.22));
   const heroLineHeight = Math.round(heroFontSize * 1.12);
@@ -466,9 +490,10 @@ export default function CountingScreen() {
       quarterMarks.some((m) => prevBead < m && nextBead >= m);
 
     // Instant <50ms tactile + sound feedback
+    const quietMuted = Boolean(settings.quietRespectDnd);
     const voiceEvery = settings.voiceAnnounceInterval ?? 0;
     if (result.malaCompletedNow) {
-      if (voiceEvery > 0) {
+      if (voiceEvery > 0 && !quietMuted) {
         announceCountSpeech(`${result.progress.malasCompleted} mala complete`);
       }
       if (counter.hapticsEnabled) {
@@ -478,7 +503,7 @@ export default function CountingScreen() {
           triggerMalaCompleteHaptic();
         }
       }
-      if (counter.bellOnCompletion) {
+      if (counter.bellOnCompletion && !quietMuted) {
         const bellChoice =
           settings.completionSound === 'none' ? 'bell' : settings.completionSound;
         playSoundInstant(bellChoice);
@@ -500,17 +525,17 @@ export default function CountingScreen() {
       if (counter.hapticsEnabled) {
         triggerTapHaptic('heavy');
       }
-      if (counter.soundEnabled) {
+      if (counter.soundEnabled && !quietMuted) {
         playSoundInstant('bowl');
       }
     } else {
       if (counter.hapticsEnabled) {
         triggerTapHaptic(settings.hapticIntensity);
       }
-      if (counter.soundEnabled && settings.tapSound !== 'none') {
+      if (counter.soundEnabled && settings.tapSound !== 'none' && !quietMuted) {
         playSoundInstant(settings.tapSound);
       }
-      if (voiceEvery > 0 && nextBead > 0 && nextBead % voiceEvery === 0) {
+      if (voiceEvery > 0 && nextBead > 0 && nextBead % voiceEvery === 0 && !quietMuted) {
         announceCountSpeech(String(nextBead));
       }
     }
@@ -571,7 +596,53 @@ export default function CountingScreen() {
     hardwareTapRef.current = () => {
       performTap(true);
     };
+    hardwareResetRef.current = () => {
+      if (!counter || counter.locked || lockMode) return;
+      setConfirmResetMalaOpen(true);
+    };
   });
+
+  // Accelerometer Shake-to-Count / Shake-to-Reset (native)
+  useEffect(() => {
+    const shakeMode = settings.shakeAction ?? 'none';
+    if (Platform.OS === 'web' || shakeMode === 'none' || !counter?.id || lockMode) return;
+    let active = true;
+    try {
+      Accelerometer.setUpdateInterval(160);
+      const sub = Accelerometer.addListener(({ x, y, z }) => {
+        if (!active) return;
+        const gForce = Math.sqrt(x * x + y * y + z * z);
+        if (gForce > 2.25 && canPassShakeCooldown()) {
+          if (shakeMode === 'count') {
+            hardwareTapRef.current();
+          } else if (shakeMode === 'reset') {
+            hardwareResetRef.current();
+          }
+        }
+      });
+      return () => {
+        active = false;
+        sub.remove();
+      };
+    } catch {
+      return;
+    }
+  }, [settings.shakeAction, counter?.id, lockMode]);
+
+  // Persistent session notification (+1 Bead / live count) sync
+  useEffect(() => {
+    if (Platform.OS === 'web' || !counter) return;
+    if (settings.persistentSessionNotification) {
+      void showPersistentSessionNotification(counter, progress.currentBead, progress.malasCompleted);
+    } else {
+      void dismissPersistentSessionNotification();
+    }
+  }, [
+    settings.persistentSessionNotification,
+    counter,
+    progress.currentBead,
+    progress.malasCompleted,
+  ]);
 
   const activeCounterId = counter?.id;
   useEffect(() => {
@@ -732,14 +803,18 @@ export default function CountingScreen() {
         </View>
       )}
 
+      {/* Main Split Content (Portrait vertical or Landscape side-by-side) */}
+      <View style={[styles.mainContentArea, isLandscape && styles.mainContentLandscape]}>
       {/* Upper: Prominent Mantra Display */}
       <View
         style={[
           styles.mantraSection,
-          {
-            flex: Math.max(0.22, 1 - activeTapRatio),
-            borderBottomColor: !fullScreen ? `${palette.border}88` : 'transparent',
-          },
+          isLandscape
+            ? { flex: 0.42, borderBottomWidth: 0, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: `${palette.border}88` }
+            : {
+                flex: Math.max(0.22, 1 - activeTapRatio),
+                borderBottomColor: !fullScreen ? `${palette.border}88` : 'transparent',
+              },
         ]}>
         <ScrollView
           nestedScrollEnabled
@@ -905,7 +980,7 @@ export default function CountingScreen() {
       </View>
 
       {/* Draggable Height Handle */}
-      {!fullScreen ? (
+      {!fullScreen && !isLandscape ? (
         <GestureDetector gesture={dividerPanGesture}>
           <View style={styles.heightHandleWrap}>
             <View style={[styles.heightHandleBar, { backgroundColor: palette.border }]} />
@@ -914,7 +989,10 @@ export default function CountingScreen() {
       ) : null}
 
       {/* Lower: Huge Tap Area + Visual Mala / Ring + Stats */}
-      <View style={[styles.lowerZone, { flex: activeTapRatio }]}>
+      <View
+        ref={progressSnapshotRef}
+        collapsable={false}
+        style={[styles.lowerZone, { flex: isLandscape ? 0.58 : activeTapRatio }]}>
         {/* Futuristic 3-Metric HUD */}
         <View
           style={[
@@ -1013,7 +1091,17 @@ export default function CountingScreen() {
             </View>
           ) : null}
 
-          <View style={[styles.visualContainer, { width: ringSize, height: ringSize }]}>
+          <View
+            style={[
+              styles.visualContainer,
+              { width: ringSize, height: ringSize },
+              settings.tapButtonShape === 'orb' && {
+                borderRadius: ringSize / 2,
+                backgroundColor: `${counterColor}12`,
+                borderWidth: 2,
+                borderColor: `${counterColor}48`,
+              },
+            ]}>
             {/* Sacred Counter Watermark Background */}
             {counter.backgroundTint === 'lotus' ? (
               <Text
@@ -1498,6 +1586,7 @@ export default function CountingScreen() {
           </View>
         ) : null}
       </View>
+      </View>
 
       {/* Pocket / Table Lock Overlay */}
       {lockMode ? (
@@ -1922,6 +2011,52 @@ export default function CountingScreen() {
               </View>
             ) : null}
 
+            {/* Tap Button Style / Size */}
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                Tap Visual Shape
+              </Text>
+              <View style={styles.segmented}>
+                {(
+                  [
+                    { id: 'ring', lbl: 'Ring' },
+                    { id: 'orb', lbl: 'Orb' },
+                    { id: 'compact', lbl: 'Compact' },
+                  ] as const
+                ).map((sh) => {
+                  const active = (settings.tapButtonShape ?? 'ring') === sh.id;
+                  return (
+                    <Pressable
+                      key={sh.id}
+                      onPress={() => void updateSettings({ tapButtonShape: sh.id })}
+                      style={[
+                        styles.segBtn,
+                        { backgroundColor: active ? counterColor : palette.surfaceMuted },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segText,
+                          { color: active ? '#FFFFFF' : palette.textSecondary },
+                        ]}>
+                        {sh.lbl}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.sheetRow}>
+              <Text style={[styles.sheetLabel, { color: palette.text }]}>
+                Quiet Focus (Mute Chimes)
+              </Text>
+              <Switch
+                value={Boolean(settings.quietRespectDnd)}
+                onValueChange={(v) => void updateSettings({ quietRespectDnd: v })}
+                trackColor={{ true: counterColor }}
+              />
+            </View>
+
             {/* Tap Area Height */}
             <View style={styles.sheetRow}>
               <Text style={[styles.sheetLabel, { color: palette.text }]}>
@@ -1948,6 +2083,22 @@ export default function CountingScreen() {
                 </Pressable>
               </View>
             </View>
+
+            <Pressable
+              onPress={() => {
+                setDisplaySheetOpen(false);
+                void shareSnapshotCard(
+                  progressSnapshotRef,
+                  `${counter.name} — Japa Progress`,
+                  `${counter.name}\n${counter.mantraText}\nProgress: ${progress.malasCompleted} malas (${counter.totalCount} chants)`
+                );
+              }}
+              style={[styles.sheetEditBtn, { backgroundColor: `${counterColor}16` }]}>
+              <Ionicons name="image-outline" size={18} color={counterColor} />
+              <Text style={[styles.sheetActionText, { color: counterColor }]}>
+                Share Progress Image Card
+              </Text>
+            </Pressable>
 
             <Pressable
               onPress={() => {
@@ -2387,6 +2538,13 @@ export default function CountingScreen() {
         }}
       />
 
+      {settings.onboardingCompleted && !settings.countingCoachmarkSeen && !fullScreen && !lockMode ? (
+        <FirstUseGuideOverlay
+          accentColor={counterColor}
+          onDismiss={() => void updateSettings({ countingCoachmarkSeen: true })}
+        />
+      ) : null}
+
       {(settings.nightDimLevel ?? 0) > 0 ? (
         <View
           pointerEvents="none"
@@ -2403,6 +2561,13 @@ export default function CountingScreen() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
+  },
+  mainContentArea: {
+    flex: 1,
+  },
+  mainContentLandscape: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
   },
   missingWrap: {
     padding: 20,

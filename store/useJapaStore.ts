@@ -39,6 +39,7 @@ import {
   cancelAllReminders,
   cancelCounterReminder,
   scheduleCounterReminder,
+  syncSpecialPracticeNotifications,
 } from '@/utils/notifications';
 
 const dirtyCounterIds = new Set<string>();
@@ -175,7 +176,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
     initialize: async () => {
       if (get().initialized) return;
       const { counters, dailyLogs, sessionLogs = [], settings } = await loadAllData();
-      const todayDate = formatLocalDate(new Date(), settings.dayRolloverHour ?? 0);
+      const todayDate = formatLocalDate(
+        new Date(),
+        settings.dayRolloverHour ?? 0,
+        settings.timezoneOffsetMin ?? null
+      );
       set({
         initialized: true,
         counters: sortCounters(counters),
@@ -198,7 +203,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
 
     refreshTodayDate: () => {
       const state = get();
-      const current = formatLocalDate(new Date(), state.settings.dayRolloverHour ?? 0);
+      const current = formatLocalDate(
+        new Date(),
+        state.settings.dayRolloverHour ?? 0,
+        state.settings.timezoneOffsetMin ?? null
+      );
       if (state.todayDate !== current) {
         set({ todayDate: current });
         pushWidgetSnapshot(state.counters, state.dailyLogs, current);
@@ -248,7 +257,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       if (counterIndex === -1) return null;
 
       const counter = state.counters[counterIndex];
-      const localToday = formatLocalDate(new Date(), state.settings.dayRolloverHour ?? 0);
+      const localToday = formatLocalDate(
+        new Date(),
+        state.settings.dayRolloverHour ?? 0,
+        state.settings.timezoneOffsetMin ?? null
+      );
       const existingLog = state.dailyLogs.find(
         (l) => l.counterId === counterId && l.date === localToday
       );
@@ -353,7 +366,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
 
       const lastDelta = stack[stack.length - 1];
       const counter = state.counters[counterIdx];
-      const localToday = formatLocalDate(new Date(), state.settings.dayRolloverHour ?? 0);
+      const localToday = formatLocalDate(
+        new Date(),
+        state.settings.dayRolloverHour ?? 0,
+        state.settings.timezoneOffsetMin ?? null
+      );
       const existingLogIdx = state.dailyLogs.findIndex(
         (l) => l.counterId === counterId && l.date === localToday
       );
@@ -420,7 +437,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       const nextRedoStack = redoStack.slice(0, -1);
 
       const counter = state.counters[counterIdx];
-      const localToday = formatLocalDate(new Date(), state.settings.dayRolloverHour ?? 0);
+      const localToday = formatLocalDate(
+        new Date(),
+        state.settings.dayRolloverHour ?? 0,
+        state.settings.timezoneOffsetMin ?? null
+      );
       const existingLogIdx = state.dailyLogs.findIndex(
         (l) => l.counterId === counterId && l.date === localToday
       );
@@ -486,7 +507,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       if (counterIdx === -1) return;
 
       const counter = state.counters[counterIdx];
-      const localToday = formatLocalDate(new Date(), state.settings.dayRolloverHour ?? 0);
+      const localToday = formatLocalDate(
+        new Date(),
+        state.settings.dayRolloverHour ?? 0,
+        state.settings.timezoneOffsetMin ?? null
+      );
       const existingLogIdx = state.dailyLogs.findIndex(
         (l) => l.counterId === counterId && l.date === localToday
       );
@@ -593,7 +618,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       if (counterIdx === -1) return;
 
       const counter = state.counters[counterIdx];
-      const localToday = formatLocalDate(new Date(), state.settings.dayRolloverHour ?? 0);
+      const localToday = formatLocalDate(
+        new Date(),
+        state.settings.dayRolloverHour ?? 0,
+        state.settings.timezoneOffsetMin ?? null
+      );
       const existingLogIdx = state.dailyLogs.findIndex(
         (l) => l.counterId === counterId && l.date === localToday
       );
@@ -711,7 +740,10 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       };
 
       if (counter.reminderEnabled) {
-        const notifId = await scheduleCounterReminder(counter);
+        const notifId = await scheduleCounterReminder(
+          counter,
+          get().settings.reminderSoundEnabled !== false
+        );
         counter = { ...counter, notificationId: notifId };
       }
 
@@ -896,7 +928,10 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         updatedAt: new Date().toISOString(),
       };
 
-      const notifId = await scheduleCounterReminder(updated);
+      const notifId = await scheduleCounterReminder(
+        updated,
+        get().settings.reminderSoundEnabled !== false
+      );
       updated = { ...updated, notificationId: notifId };
 
       await saveCounter(updated);
@@ -1014,9 +1049,24 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         ...get().settings,
         ...patch,
       };
-      const nextToday = formatLocalDate(new Date(), nextSettings.dayRolloverHour ?? 0);
+      const nextToday = formatLocalDate(
+        new Date(),
+        nextSettings.dayRolloverHour ?? 0,
+        nextSettings.timezoneOffsetMin ?? null
+      );
       set({ settings: nextSettings, todayDate: nextToday });
       await saveSettings(nextSettings);
+      if (
+        patch.streakReminderEnabled !== undefined ||
+        patch.panchangRemindersEnabled !== undefined ||
+        patch.reminderSoundEnabled !== undefined
+      ) {
+        void syncSpecialPracticeNotifications({
+          streakReminderEnabled: nextSettings.streakReminderEnabled,
+          panchangRemindersEnabled: nextSettings.panchangRemindersEnabled,
+          soundEnabled: nextSettings.reminderSoundEnabled,
+        });
+      }
     },
 
     resetSettingsOnly: async () => {
@@ -1029,7 +1079,11 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
         favoritePresetIds: prev.favoritePresetIds,
         customPresets: prev.customPresets,
       };
-      const nextToday = formatLocalDate(new Date(), freshSettings.dayRolloverHour ?? 0);
+      const nextToday = formatLocalDate(
+        new Date(),
+        freshSettings.dayRolloverHour ?? 0,
+        freshSettings.timezoneOffsetMin ?? null
+      );
       set({ settings: freshSettings, todayDate: nextToday });
       await saveSettings(freshSettings);
     },
@@ -1038,10 +1092,15 @@ export const useJapaStore = create<JapaStoreState>((set, get) => {
       const counter = get().counters.find((c) => c.id === counterId);
       if (!counter || count <= 0) return null;
       const endedAt = new Date().toISOString();
+      const s = get().settings;
       const session: SessionLog = {
         id: `ses-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
         counterId,
-        date: formatLocalDate(new Date(endedAt), get().settings.dayRolloverHour ?? 0),
+        date: formatLocalDate(
+          new Date(endedAt),
+          s.dayRolloverHour ?? 0,
+          s.timezoneOffsetMin ?? null
+        ),
         startedAt,
         endedAt,
         durationSec: Math.max(0, Math.floor(durationSec)),

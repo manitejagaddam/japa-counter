@@ -3,7 +3,7 @@
     "name": "Japa Counter",
     "slug": "japa-counter",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "japacounter",
     "userInterfaceStyle": "automatic",

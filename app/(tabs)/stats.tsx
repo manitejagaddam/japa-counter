@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -26,6 +26,7 @@ import {
   parseLocalDate,
   TimeOfDayBucket,
 } from '@/utils/date';
+import { shareSnapshotCard } from '@/utils/shareCard';
 
 type StatsPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly';
 type DateRangeFilter = '7d' | '30d' | '90d' | 'all';
@@ -55,6 +56,7 @@ export default function StatsScreen() {
   const [logEditDate, setLogEditDate] = useState(todayDate);
   const [logEditCount, setLogEditCount] = useState('108');
   const [logEditingExisting, setLogEditingExisting] = useState(false);
+  const statsSnapshotRef = useRef<React.ComponentRef<typeof View> | null>(null);
 
   const selectedCounter = useMemo(
     () => counters.find((c) => c.id === selectedCounterId) ?? null,
@@ -383,17 +385,35 @@ export default function StatsScreen() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
           <Text style={[styles.headerTitle, { color: palette.text }]}>{t('stats_title')}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share stats summary"
-            onPress={() => void handleShareStats()}
-            style={[
-              styles.shareStatsBtn,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}>
-            <Ionicons name="share-social-outline" size={18} color={accentColor} />
-            <Text style={[styles.shareStatsText, { color: accentColor }]}>Share</Text>
-          </Pressable>
+          <View style={styles.dayStats}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share stats image card"
+              onPress={() =>
+                void shareSnapshotCard(
+                  statsSnapshotRef,
+                  'Japa Counter Stats',
+                  `Total Chants: ${metrics.totalChants.toLocaleString()} (${metrics.totalMalas} malas) · Streak: ${metrics.currentStreak}d`
+                )
+              }
+              style={[
+                styles.shareStatsBtn,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}>
+              <Ionicons name="image-outline" size={17} color={accentColor} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share stats summary"
+              onPress={() => void handleShareStats()}
+              style={[
+                styles.shareStatsBtn,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}>
+              <Ionicons name="share-social-outline" size={18} color={accentColor} />
+              <Text style={[styles.shareStatsText, { color: accentColor }]}>Share</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Counter Filter Pills */}
@@ -662,8 +682,8 @@ export default function StatsScreen() {
           });
         })()}
 
-        {/* KPI Grid */}
-        <View style={styles.kpiGrid}>
+        {/* KPI Grid (Shareable Image Snapshot Target) */}
+        <View ref={statsSnapshotRef} collapsable={false} style={styles.kpiGrid}>
           {[
             { label: t('total_chants'), value: String(metrics.totalChants), accent: true },
             { label: t('total_malas'), value: String(metrics.totalMalas) },

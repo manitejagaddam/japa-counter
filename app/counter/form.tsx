@@ -36,7 +36,8 @@ import { useThemePalette } from '@/hooks/useThemePalette';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useJapaStore } from '@/store/useJapaStore';
 import { Counter, CounterBackgroundStyle, LanguageCode } from '@/types/japa';
-import { addLocalDays, formatLocalDate, formatReminderTime } from '@/utils/date';
+import { addLocalDays, estimateSolarTimes, formatLocalDate, formatReminderTime } from '@/utils/date';
+import { announceCountSpeech } from '@/utils/feedback';
 
 export default function CounterFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -1280,6 +1281,41 @@ export default function CounterFormScreen() {
                   />
                 ) : null}
 
+                {(() => {
+                  const solar = estimateSolarTimes();
+                  return (
+                    <View style={styles.chipRow}>
+                      {[
+                        { lbl: `Brahma ${solar.brahmaMuhurta}`, time: solar.brahmaMuhurta },
+                        { lbl: `Sunrise ${solar.sunrise}`, time: solar.sunrise },
+                        { lbl: `Sunset ${solar.sunset}`, time: solar.sunset },
+                      ].map((s) => (
+                        <Pressable
+                          key={s.lbl}
+                          onPress={() => setReminderTime(s.time)}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor:
+                                reminderTime === s.time ? color : palette.surfaceMuted,
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.chipText,
+                              {
+                                fontSize: 11.5,
+                                color: reminderTime === s.time ? '#FFFFFF' : palette.textSecondary,
+                              },
+                            ]}>
+                            {s.lbl}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  );
+                })()}
+
                 <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
                   Repeat Days
                 </Text>
@@ -1603,6 +1639,18 @@ export default function CounterFormScreen() {
                       </View>
                     </Pressable>
                     <View style={styles.libraryItemActions}>
+                      <Pressable
+                        hitSlop={8}
+                        accessibilityLabel={`Listen ${localized.name}`}
+                        onPress={() =>
+                          announceCountSpeech(
+                            localized.transliteration ||
+                              localized.mantraText.split('\n')[0] ||
+                              localized.name
+                          )
+                        }>
+                        <Ionicons name="volume-medium-outline" size={19} color={item.color} />
+                      </Pressable>
                       <Pressable
                         hitSlop={8}
                         onPress={() => void toggleFavoritePreset(item.id)}>

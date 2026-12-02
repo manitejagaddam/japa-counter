@@ -50,6 +50,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   voiceAnnounceInterval: 0,
   backupReminderDays: 0,
   panchangRemindersEnabled: false,
+  shakeAction: 'none',
+  tapButtonShape: 'ring',
+  countingCoachmarkSeen: false,
+  timezoneOffsetMin: null,
+  reminderSoundEnabled: true,
+  streakReminderEnabled: false,
+  persistentSessionNotification: false,
+  quietRespectDnd: false,
 };
 
 const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -103,6 +111,24 @@ export function sanitizeSettings(raw?: Partial<AppSettings> | null): AppSettings
         ? Math.floor(raw.backupReminderDays)
         : 0,
     panchangRemindersEnabled: Boolean(raw.panchangRemindersEnabled),
+    shakeAction:
+      raw.shakeAction === 'count' || raw.shakeAction === 'reset' ? raw.shakeAction : 'none',
+    tapButtonShape:
+      raw.tapButtonShape === 'orb' || raw.tapButtonShape === 'compact'
+        ? raw.tapButtonShape
+        : 'ring',
+    countingCoachmarkSeen: Boolean(raw.countingCoachmarkSeen),
+    timezoneOffsetMin:
+      typeof raw.timezoneOffsetMin === 'number' &&
+      Number.isFinite(raw.timezoneOffsetMin) &&
+      raw.timezoneOffsetMin >= -720 &&
+      raw.timezoneOffsetMin <= 840
+        ? Math.round(raw.timezoneOffsetMin)
+        : null,
+    reminderSoundEnabled: raw.reminderSoundEnabled !== false,
+    streakReminderEnabled: Boolean(raw.streakReminderEnabled),
+    persistentSessionNotification: Boolean(raw.persistentSessionNotification),
+    quietRespectDnd: Boolean(raw.quietRespectDnd),
   };
 }
 

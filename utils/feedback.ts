@@ -1,5 +1,6 @@
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
+import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
 import { DroneChoice, HapticIntensity, SoundChoice } from '@/types/japa';
 
@@ -70,6 +71,13 @@ export async function configureFeedbackAudio(opts: {
 
 export function announceCountSpeech(spokenText: string): void {
   try {
+    void Speech.stop().catch(() => {});
+    Speech.speak(spokenText, {
+      rate: 0.94,
+      pitch: 1.0,
+      volume: Math.max(0.2, Math.min(1, currentChimeVolume)),
+    });
+  } catch {
     if (
       Platform.OS === 'web' &&
       typeof window !== 'undefined' &&
@@ -82,8 +90,6 @@ export function announceCountSpeech(spokenText: string): void {
       utter.volume = Math.max(0.2, Math.min(1, currentChimeVolume));
       window.speechSynthesis.speak(utter);
     }
-  } catch {
-    // Silent fallback when TTS engine is unavailable
   }
 }
 

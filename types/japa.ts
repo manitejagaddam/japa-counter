@@ -205,6 +205,14 @@ export interface AppSettings {
   voiceAnnounceInterval: number;
   backupReminderDays: number;
   panchangRemindersEnabled: boolean;
+  shakeAction: 'none' | 'count' | 'reset';
+  tapButtonShape: 'ring' | 'orb' | 'compact';
+  countingCoachmarkSeen: boolean;
+  timezoneOffsetMin: number | null;
+  reminderSoundEnabled: boolean;
+  streakReminderEnabled: boolean;
+  persistentSessionNotification: boolean;
+  quietRespectDnd: boolean;
 }
 
 export interface BackupPayload {

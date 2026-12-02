@@ -9,17 +9,22 @@ import { NotoSansTelugu_500Medium } from '@expo-google-fonts/noto-sans-telugu/50
 import { NotoSerifDevanagari_600SemiBold } from '@expo-google-fonts/noto-serif-devanagari/600SemiBold';
 import { NotoSerifTelugu_600SemiBold } from '@expo-google-fonts/noto-serif-telugu/600SemiBold';
 import { useFonts } from 'expo-font';
+import * as Notifications from 'expo-notifications';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
-import { AppState, AppStateStatus, StyleSheet, View } from 'react-native';
+import { AppState, AppStateStatus, Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BiometricLockGate } from '@/components/BiometricLockGate';
 import { useThemePalette } from '@/hooks/useThemePalette';
 import { useJapaStore } from '@/store/useJapaStore';
 import { initFeedbackAudio, configureFeedbackAudio } from '@/utils/feedback';
+import {
+  scheduleSnoozeReminder,
+  showPersistentSessionNotification,
+} from '@/utils/notifications';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -58,6 +63,34 @@ export default function RootLayout() {
   useEffect(() => {
     void configureFeedbackAudio({ chimeVolume, playsInSilentMode });
   }, [chimeVolume, playsInSilentMode]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const actionId = response.actionIdentifier;
+      const data = response.notification.request.content.data as { counterId?: string } | undefined;
+      const targetId = data?.counterId;
+
+      if (actionId === 'SNOOZE_10' && targetId) {
+        const title = response.notification.request.content.title ?? 'Japa Reminder';
+        const body = response.notification.request.content.body ?? 'Time for japa';
+        void scheduleSnoozeReminder(title, body, targetId, 10);
+      } else if (actionId === 'INCREMENT_BEAD' && targetId) {
+        const res = useJapaStore.getState().tapCounter(targetId, 1);
+        const updatedCounter = useJapaStore.getState().counters.find((c) => c.id === targetId);
+        if (res && !res.blocked && updatedCounter) {
+          void showPersistentSessionNotification(
+            updatedCounter,
+            res.progress.currentBead,
+            res.progress.malasCompleted
+          );
+        }
+      } else if (targetId && actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+        router.push(`/counter/${targetId}`);
+      }
+    });
+    return () => sub.remove();
+  }, [router]);
 
   useEffect(() => {
     const handleAppState = (nextState: AppStateStatus) => {

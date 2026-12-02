@@ -126,6 +126,11 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.os.Build
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -165,6 +170,24 @@ class JapaWidgetModule(private val reactContext: ReactApplicationContext) :
         putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
       }
       reactContext.sendBroadcast(intent)
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && counterId.isNotEmpty()) {
+      try {
+        val shortcutManager = reactContext.getSystemService(ShortcutManager::class.java)
+        val launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse("japacounter://counter/$counterId")).apply {
+          setPackage(reactContext.packageName)
+        }
+        val shortcut = ShortcutInfo.Builder(reactContext, "last_used_japa")
+          .setShortLabel(counterName.take(22))
+          .setLongLabel("Continue $counterName")
+          .setIcon(Icon.createWithResource(reactContext, R.mipmap.ic_launcher))
+          .setIntent(launchIntent)
+          .build()
+        shortcutManager?.dynamicShortcuts = listOf(shortcut)
+      } catch (_: Throwable) {
+        // Ignore on devices restricting dynamic shortcuts
+      }
     }
   }
 
@@ -447,7 +470,7 @@ const WIDGET_INFO_XML = `<?xml version="1.0" encoding="utf-8"?>
   android:targetCellHeight="2"
   android:resizeMode="horizontal|vertical"
   android:updatePeriodMillis="1800000"
-  android:widgetCategory="home_screen" />
+  android:widgetCategory="home_screen|keyguard" />
 `;
 
 function withAndroidSystemAddons(config) {
