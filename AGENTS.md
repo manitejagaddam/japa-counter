@@ -85,8 +85,8 @@ This document records the build log, installed addons/packages, important implem
    - Expo SDK 58 uses the class-based `File` & `Paths` API (`new File(Paths.cache, ...)`) rather than legacy `FileSystem.documentDirectory` strings. `utils/backup.ts` is already written against this modern API.
 4. **Local Notifications on Android/iOS**:
    - Local daily reminders work in standalone/dev builds (`eas build`), while Expo Go on newer Android SDKs has restrictions around notification channels/permissions — test reminders on a development build or APK for full fidelity.
-5. **App Icon & Splash Assets**:
-   - Currently using the scaffolded Expo placeholder images in `assets/images/`. Replace `icon.png`, `splash-icon.png`, and `android-icon-*.png` before Play Store / App Store submission.
+5. **Custom App Icon & Adaptive APK Assets**:
+   - Replaced placeholder Expo icons in `assets/images/` with bespoke Japa Mala + Lotus + `ॐ` artwork across `icon.png` (`1024x1024`), `android-icon-foreground.png` (`1024x1024` RGBA safe-zone), `android-icon-background.png` (`1024x1024`), `android-icon-monochrome.png` (`432x432` RGBA), `splash-icon.png` (`512x512` RGBA), and `favicon.png` (`48x48`).
 6. **EAS Project Binding**:
    - Run `eas build:configure` once to bind your Expo account `extra.eas.projectId` into `app.json` before running `eas build`.
 
