@@ -349,7 +349,11 @@ export default function StatsScreen() {
             styles.card,
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}>
-          <View style={styles.periodRow}>
+          <View
+            style={[
+              styles.periodTrack,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+            ]}>
             {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((p) => {
               const active = period === p;
               return (
@@ -358,7 +362,7 @@ export default function StatsScreen() {
                   onPress={() => setPeriod(p)}
                   style={[
                     styles.periodBtn,
-                    { backgroundColor: active ? accentColor : palette.surfaceMuted },
+                    active && { backgroundColor: accentColor },
                   ]}>
                   <Text
                     style={[
@@ -500,38 +504,44 @@ const styles = StyleSheet.create({
   kpiCard: {
     width: '31.4%',
     minWidth: 98,
-    minHeight: 74,
+    minHeight: 76,
     flexGrow: 1,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
     paddingVertical: 14,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: 4,
   },
   kpiVal: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 21,
+    fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   kpiLbl: {
-    fontSize: 11,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
     textAlign: 'center',
   },
-  periodRow: {
+  periodTrack: {
     flexDirection: 'row',
-    gap: 6,
+    borderRadius: 15,
+    borderWidth: 1,
+    padding: 3,
+    gap: 3,
   },
   periodBtn: {
     flex: 1,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: 11,
     alignItems: 'center',
   },
   periodText: {
     fontSize: 12.5,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   emptyHistory: {
     fontSize: 14,

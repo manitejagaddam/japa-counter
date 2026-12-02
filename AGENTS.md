@@ -44,6 +44,11 @@ This document records the build log, installed addons/packages, important implem
    - **Regional Languages**: Added Tamil (`i18n/ta.ts`), Kannada (`i18n/kn.ts`), Malayalam (`i18n/ml.ts`), Bengali (`i18n/bn.ts`), Gujarati (`i18n/gu.ts`), and Odia (`i18n/or.ts`) dictionaries, Noto font subsets in `app/_layout.tsx` & `getScriptFontFamily()`, plus multilingual Mantra Library scripts.
    - **Auto-Backup, CSV/PDF Export & Biometric Lock**: Added daily JSON auto-backup to `Paths.document/backups` (retaining last 7 snapshots), CSV daily log export (`exportCsvLogsToShareSheet`), PDF Practice Report export (`exportPracticeReportPdfToShareSheet` via `expo-print`), and optional native `expo-local-authentication` App Lock + reset confirmation guard (`components/BiometricLockGate.tsx`, `utils/biometrics*.ts`).
    - **Android Native Config Plugins (`plugins/withVolumeButtonCounting.js`, `plugins/withAndroidSystemAddons.js`)**: Registered in `app.json` for hardware volume/media key counting (`JapaKeyEventModule.kt` / `MainActivity.kt` `dispatchKeyEvent`), Proximity Sensor wave counting (`JapaProximityModule.kt`), Android Home Screen AppWidget (`JapaSummaryWidgetProvider.kt` / `JapaWidgetModule.kt`), and Android Quick Settings Tile (`JapaQuickTileService.kt`), all synced safely via `utils/volumeButtons.ts` and `utils/nativeAddons.ts`.
+10. **Futuristic HUD Polish & Built-In 108 Ashtottara Namavali Presets**
+   - Added `components/FloatingDockTabBar.tsx` (sliding Reanimated pill indicator, glassmorphic floating dock), calm segmented pickers & bottom-sheet selectors in `Settings` and `Form`, circular swipe buttons + direct long-press drag reorder in `CounterCard`, and daily goal badges (`todayMalas/goalM`).
+   - Redesigned `app/counter/[id].tsx` with 3-metric HUD, ambient glowing mala pad, active bead halo, live session telemetry pill, inline Drone toggle + Pacing indicator, and 4-button labeled dock.
+   - Added built-in 108-name `namavali` presets in `constants/mantras.ts` (*Shiva Ashtottara* & *Venkateswara Ashtottara* across English/IAST, Hindi, and Telugu) with category filter pills (`All | Mantras | Shlokas | 108 Namavali`) and auto-enabling `namavaliMode` in `app/counter/form.tsx`.
+   - Upgraded `Stats` segmented period bar + peak bar emphasis, `Home` telemetry header + segmented Active/Archived track, and `Onboarding` outer orbital halo rings.
 
 ---
 
@@ -119,6 +124,7 @@ This document records the build log, installed addons/packages, important implem
   - `components/BiometricLockGate.tsx`
   - `components/CounterCard.tsx`
   - `components/CounterIcon.tsx`
+  - `components/FloatingDockTabBar.tsx`
   - `components/MalaBeadsVisual.tsx`
   - `components/ProgressRing.tsx`
   - `components/StatsCharts.tsx`

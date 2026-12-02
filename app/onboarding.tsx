@@ -99,13 +99,20 @@ export default function OnboardingScreen() {
           <View style={[styles.slide, { width }, isCompact && styles.slideCompact]}>
             <View
               style={[
-                styles.heroCircle,
-                isCompact && styles.heroCircleCompact,
-                { backgroundColor: `${palette.accent}1A`, borderColor: `${palette.accent}40` },
+                styles.heroOuterHalo,
+                isCompact && styles.heroOuterHaloCompact,
+                { borderColor: `${palette.accent}28`, backgroundColor: `${palette.accent}09` },
               ]}>
-              <Text style={[styles.heroSymbol, isCompact && styles.heroSymbolCompact]}>
-                {item.symbol}
-              </Text>
+              <View
+                style={[
+                  styles.heroCircle,
+                  isCompact && styles.heroCircleCompact,
+                  { backgroundColor: `${palette.accent}1A`, borderColor: `${palette.accent}48` },
+                ]}>
+                <Text style={[styles.heroSymbol, isCompact && styles.heroSymbolCompact]}>
+                  {item.symbol}
+                </Text>
+              </View>
             </View>
             <Text style={[styles.title, isCompact && styles.titleCompact, { color: palette.text }]}>
               {t(item.titleKey)}
@@ -173,20 +180,33 @@ const styles = StyleSheet.create({
   slideCompact: {
     gap: 12,
   },
-  heroCircle: {
-    width: 124,
-    height: 124,
-    borderRadius: 62,
-    borderWidth: 1.5,
+  heroOuterHalo: {
+    width: 156,
+    height: 156,
+    borderRadius: 78,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
   },
-  heroCircleCompact: {
-    width: 98,
-    height: 98,
-    borderRadius: 49,
+  heroOuterHaloCompact: {
+    width: 124,
+    height: 124,
+    borderRadius: 62,
     marginBottom: 4,
+  },
+  heroCircle: {
+    width: 122,
+    height: 122,
+    borderRadius: 61,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCircleCompact: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
   },
   heroSymbol: {
     fontSize: 52,

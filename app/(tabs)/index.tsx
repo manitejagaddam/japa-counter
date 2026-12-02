@@ -179,13 +179,27 @@ export default function HomeScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={[styles.title, { color: palette.text }]}>{t('home_title')}</Text>
+        <View
+          style={[
+            styles.headerStatusPill,
+            { backgroundColor: `${palette.accent}16`, borderColor: `${palette.accent}35` },
+          ]}>
+          <View style={[styles.headerStatusDot, { backgroundColor: palette.accent }]} />
+          <Text style={[styles.headerStatusText, { color: palette.accent }]}>
+            {counters.filter((c) => !c.archived).length} {t('active')}
+          </Text>
+        </View>
       </View>
 
-      {/* Summary Strip */}
+      {/* Summary Telemetry HUD */}
       <View
         style={[
           styles.summaryCard,
-          { backgroundColor: palette.surface, borderColor: palette.border },
+          {
+            backgroundColor: palette.surface,
+            borderColor: `${palette.accent}28`,
+            shadowColor: palette.cardShadow,
+          },
         ]}>
         <View style={styles.summaryCol}>
           <Text style={[styles.summaryValue, { color: palette.accent }]}>
@@ -206,8 +220,8 @@ export default function HomeScreen() {
         </View>
         <View style={[styles.summaryDivider, { backgroundColor: palette.border }]} />
         <View style={styles.summaryCol}>
-          <Text style={[styles.summaryValue, { color: palette.text }]}>
-            {summary.currentStreak}
+          <Text style={[styles.summaryValue, { color: summary.currentStreak > 0 ? palette.accent : palette.text }]}>
+            {summary.currentStreak > 0 ? `🔥 ${summary.currentStreak}` : '0'}
           </Text>
           <Text style={[styles.summaryLabel, { color: palette.textMuted }]}>
             {t('current_streak')}
@@ -237,7 +251,11 @@ export default function HomeScreen() {
           ) : null}
         </View>
 
-        <View style={styles.filterRow}>
+        <View
+          style={[
+            styles.filterTrack,
+            { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+          ]}>
           {(['active', 'archived'] as const).map((tab) => {
             const selected = filter === tab;
             return (
@@ -246,9 +264,7 @@ export default function HomeScreen() {
                 onPress={() => setFilter(tab)}
                 style={[
                   styles.filterPill,
-                  {
-                    backgroundColor: selected ? palette.accent : palette.surfaceMuted,
-                  },
+                  selected && { backgroundColor: palette.accent },
                 ]}>
                 <Text
                   style={[
@@ -512,28 +528,55 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  headerStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  headerStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  headerStatusText: {
+    fontSize: 11.5,
     fontWeight: '700',
+    letterSpacing: 0.3,
   },
   summaryCard: {
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: 16,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
     paddingVertical: 14,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 1,
+    shadowRadius: 10,
+    elevation: 2,
   },
   summaryCol: {
     flex: 1,
     alignItems: 'center',
   },
   summaryValue: {
-    fontSize: 22,
-    fontWeight: '700',
+    fontSize: 21,
+    fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   summaryLabel: {
-    fontSize: 11.5,
-    marginTop: 2,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginTop: 3,
   },
   summaryDivider: {
     width: 1,
@@ -559,18 +602,22 @@ const styles = StyleSheet.create({
     fontSize: 15,
     paddingVertical: 8,
   },
-  filterRow: {
+  filterTrack: {
     flexDirection: 'row',
-    gap: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 3,
+    gap: 4,
+    alignSelf: 'flex-start',
   },
   filterPill: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 14,
+    paddingVertical: 7,
+    borderRadius: 12,
   },
   filterText: {
-    fontSize: 13.5,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
   },
   listContent: {
     paddingHorizontal: 16,

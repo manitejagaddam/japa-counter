@@ -16,6 +16,7 @@ interface BarChartProps {
 export const BarChart = React.memo(function BarChart({ data, accentColor }: BarChartProps) {
   const palette = useThemePalette();
   const maxValue = Math.max(1, ...data.map((d) => d.value));
+  const hasValues = data.some((d) => d.value > 0);
   const compact = data.length > 14;
 
   return (
@@ -24,11 +25,17 @@ export const BarChart = React.memo(function BarChart({ data, accentColor }: BarC
         {data.map((item, idx) => {
           const ratio = item.value / maxValue;
           const heightPct = item.value > 0 ? Math.max(8, Math.round(ratio * 100)) : 3;
+          const isPeak = hasValues && item.value === maxValue;
           const showLabel = !compact || idx % 5 === 0 || idx === data.length - 1;
           const showValue = !compact && item.value > 0;
           return (
             <View key={`${item.label}-${idx}`} style={styles.barCol}>
-              <Text style={[styles.barValue, { color: palette.textMuted }]} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.barValue,
+                  { color: isPeak ? accentColor : palette.textMuted, fontWeight: isPeak ? '800' : '600' },
+                ]}
+                numberOfLines={1}>
                 {showValue ? item.value : ''}
               </Text>
               <View style={styles.barTrack}>
@@ -38,6 +45,7 @@ export const BarChart = React.memo(function BarChart({ data, accentColor }: BarC
                     {
                       height: `${heightPct}%`,
                       backgroundColor: item.value > 0 ? accentColor : palette.surfaceMuted,
+                      opacity: item.value > 0 ? (isPeak ? 1 : 0.72) : 1,
                     },
                   ]}
                 />

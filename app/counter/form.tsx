@@ -83,6 +83,9 @@ export default function CounterFormScreen() {
 
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryLang, setLibraryLang] = useState<LanguageCode>(language);
+  const [libraryCategory, setLibraryCategory] = useState<'all' | 'mantra' | 'shloka' | 'namavali'>(
+    'all'
+  );
   const [librarySearch, setLibrarySearch] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -185,19 +188,24 @@ export default function CounterFormScreen() {
     setColor(preset.color);
     setIcon(preset.icon);
     setBeadsPerMalaText(String(preset.defaultBeads));
+    setNamavaliMode(preset.category === 'namavali');
     setLibraryOpen(false);
   };
 
   const filteredLibrary = useMemo(() => {
+    const byCat =
+      libraryCategory === 'all'
+        ? MANTRA_LIBRARY
+        : MANTRA_LIBRARY.filter((item) => item.category === libraryCategory);
     const q = librarySearch.trim().toLowerCase();
-    if (!q) return MANTRA_LIBRARY;
-    return MANTRA_LIBRARY.filter(
+    if (!q) return byCat;
+    return byCat.filter(
       (item) =>
         Object.values(item.names).some((v) => v?.toLowerCase().includes(q)) ||
         Object.values(item.scripts).some((v) => v?.toLowerCase().includes(q)) ||
         item.transliteration.toLowerCase().includes(q)
     );
-  }, [librarySearch]);
+  }, [librarySearch, libraryCategory]);
 
   const reminderDateObj = useMemo(() => {
     const [h, m] = reminderTime.split(':').map(Number);
@@ -842,6 +850,41 @@ export default function CounterFormScreen() {
               ) : null}
             </View>
 
+            <View
+              style={[
+                styles.libraryCatTrack,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'mantra', label: 'Mantras' },
+                  { id: 'shloka', label: 'Shlokas' },
+                  { id: 'namavali', label: '108 Namavali' },
+                ] as const
+              ).map((cat) => {
+                const active = libraryCategory === cat.id;
+                return (
+                  <Pressable
+                    key={cat.id}
+                    onPress={() => setLibraryCategory(cat.id)}
+                    style={[
+                      styles.libraryCatBtn,
+                      active && { backgroundColor: color },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.libraryCatText,
+                        { color: active ? '#FFFFFF' : palette.textSecondary },
+                      ]}
+                      numberOfLines={1}>
+                      {cat.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -884,6 +927,16 @@ export default function CounterFormScreen() {
           <ScrollView contentContainerStyle={styles.libraryList}>
             {filteredLibrary.map((item) => {
               const localized = getLocalizedPreset(item, libraryLang);
+              const isNamavali = item.category === 'namavali';
+              const previewScript = isNamavali
+                ? `${localized.mantraText.split('\n').slice(0, 3).join('\n')}\n… +105 names`
+                : localized.mantraText;
+              const catLabel =
+                item.category === 'namavali'
+                  ? '108 NAMAVALI'
+                  : item.category === 'shloka'
+                    ? 'SHLOKA'
+                    : 'MANTRA';
               return (
                 <Pressable
                   key={item.id}
@@ -893,9 +946,20 @@ export default function CounterFormScreen() {
                     { backgroundColor: palette.surface, borderColor: palette.border },
                   ]}>
                   <View style={styles.libraryItemTop}>
-                    <Text style={[styles.libraryItemName, { color: item.color, flex: 1 }]}>
-                      {localized.name}
-                    </Text>
+                    <View style={styles.libraryItemTitleWrap}>
+                      <Text style={[styles.libraryItemName, { color: item.color }]} numberOfLines={1}>
+                        {localized.name}
+                      </Text>
+                      <View
+                        style={[
+                          styles.libraryCatBadge,
+                          { backgroundColor: `${item.color}18`, borderColor: `${item.color}40` },
+                        ]}>
+                        <Text style={[styles.libraryCatBadgeText, { color: item.color }]}>
+                          {catLabel}
+                        </Text>
+                      </View>
+                    </View>
                     <Ionicons name="add-circle-outline" size={22} color={item.color} />
                   </View>
                   <Text
@@ -906,7 +970,7 @@ export default function CounterFormScreen() {
                         fontFamily: getScriptFontFamily(localized.mantraText, 'serif'),
                       },
                     ]}>
-                    {localized.mantraText}
+                    {previewScript}
                   </Text>
                   <Text style={[styles.libraryItemTranslit, { color: palette.textSecondary }]}>
                     {localized.transliteration}
@@ -1156,6 +1220,43 @@ const styles = StyleSheet.create({
   libraryLangRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  libraryCatTrack: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 3,
+    gap: 3,
+  },
+  libraryCatBtn: {
+    flex: 1,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  libraryCatText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  libraryItemTitleWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginRight: 8,
+  },
+  libraryCatBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  libraryCatBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   libraryLangPill: {
     paddingVertical: 8,

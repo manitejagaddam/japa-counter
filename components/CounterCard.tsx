@@ -106,13 +106,20 @@ export const CounterCard = React.memo(function CounterCard({
 
   const firstMantraLine = counter.mantraText ? counter.mantraText.split('\n')[0] : '';
 
+  const todayMalas = Math.floor(todayCount / Math.max(1, counter.beadsPerMala));
+  const goalMet = Boolean(counter.dailyGoalMalas && todayMalas >= counter.dailyGoalMalas);
+
   const cardInner = (
     <View
       style={[
         styles.card,
         {
           backgroundColor: palette.surface,
-          borderColor: isDragging ? color : palette.border,
+          borderColor: isDragging
+            ? color
+            : progress.currentBead > 0
+              ? `${color}38`
+              : palette.border,
           borderWidth: isDragging ? 2 : 1,
           shadowColor: palette.cardShadow,
         },
@@ -168,6 +175,24 @@ export const CounterCard = React.memo(function CounterCard({
               <Text style={[styles.metaText, { color: palette.textMuted }]}>
                 {t('today_label')}: {todayCount}
               </Text>
+              {counter.dailyGoalMalas ? (
+                <View
+                  style={[
+                    styles.goalBadge,
+                    {
+                      backgroundColor: goalMet ? `${color}22` : palette.surfaceMuted,
+                      borderColor: goalMet ? `${color}55` : palette.border,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.goalBadgeText,
+                      { color: goalMet ? color : palette.textSecondary },
+                    ]}>
+                    {goalMet ? `✓ ${todayMalas}/${counter.dailyGoalMalas}M` : `${todayMalas}/${counter.dailyGoalMalas}M`}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           </View>
         </View>
@@ -329,7 +354,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 15,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
     gap: 6,
     shadowOffset: { width: 0, height: 3 },
@@ -388,6 +413,17 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  goalBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  goalBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   ringTextWrap: {

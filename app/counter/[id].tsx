@@ -844,7 +844,7 @@ export default function CountingScreen() {
           <Text style={[styles.tapHint, { color: palette.textMuted }]}>{t('tap_to_count')}</Text>
           </Pressable>
 
-          {/* Non-nested top HUD bar inside tap pad: live session telemetry + Focus trigger */}
+          {/* Non-nested top HUD bar inside tap pad: live session telemetry + Drone/Pacing/Focus */}
           <View pointerEvents="box-none" style={styles.tapPadTopOverlay}>
             <View
               pointerEvents="none"
@@ -863,19 +863,66 @@ export default function CountingScreen() {
                 sessionLabel={t('session_label')}
               />
             </View>
-            {!fullScreen ? (
+            <View style={styles.tapPadTopActions}>
+              {counter.pacingIntervalSec ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.pacingBadge,
+                    { backgroundColor: `${counterColor}18`, borderColor: `${counterColor}44` },
+                  ]}>
+                  <Ionicons name="pulse" size={12} color={counterColor} />
+                  <Text style={[styles.pacingBadgeText, { color: counterColor }]}>
+                    {counter.pacingIntervalSec}s
+                  </Text>
+                </View>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Focus mode"
+                accessibilityLabel={
+                  settings.droneSound === 'none'
+                    ? 'Enable ambient drone'
+                    : `Drone: ${settings.droneSound}`
+                }
                 hitSlop={8}
-                onPress={() => setFullScreen(true)}
+                onPress={() => {
+                  const nextDrone =
+                    settings.droneSound === 'none'
+                      ? 'tanpura'
+                      : settings.droneSound === 'tanpura'
+                        ? 'om'
+                        : 'none';
+                  void updateSettings({ droneSound: nextDrone });
+                }}
                 style={[
                   styles.focusMiniBtn,
-                  { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                  {
+                    backgroundColor:
+                      settings.droneSound !== 'none' ? `${counterColor}22` : palette.surfaceMuted,
+                    borderColor:
+                      settings.droneSound !== 'none' ? `${counterColor}55` : palette.border,
+                  },
                 ]}>
-                <Ionicons name="expand-outline" size={16} color={palette.textSecondary} />
+                <Ionicons
+                  name={settings.droneSound !== 'none' ? 'musical-notes' : 'musical-notes-outline'}
+                  size={15}
+                  color={settings.droneSound !== 'none' ? counterColor : palette.textSecondary}
+                />
               </Pressable>
-            ) : null}
+              {!fullScreen ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Focus mode"
+                  hitSlop={8}
+                  onPress={() => setFullScreen(true)}
+                  style={[
+                    styles.focusMiniBtn,
+                    { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                  ]}>
+                  <Ionicons name="expand-outline" size={16} color={palette.textSecondary} />
+                </Pressable>
+              ) : null}
+            </View>
           </View>
 
           {/* Pause / Stop at Target Overlay */}
@@ -1745,6 +1792,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  tapPadTopActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pacingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 28,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  pacingBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   ambientHalo: {
     position: 'absolute',
