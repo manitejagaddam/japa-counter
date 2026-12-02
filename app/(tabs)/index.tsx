@@ -38,7 +38,6 @@ export default function HomeScreen() {
 
   const [filter, setFilter] = useState<'active' | 'archived'>('active');
   const [searchQuery, setSearchQuery] = useState('');
-  const [reorderMode, setReorderMode] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
@@ -104,15 +103,6 @@ export default function HomeScreen() {
     const byId = new Map(filteredCounters.map((c) => [c.id, c]));
     return dragOrder.map((id) => byId.get(id)).filter((c): c is Counter => Boolean(c));
   }, [filteredCounters, dragOrder]);
-
-  const moveItem = (index: number, direction: -1 | 1) => {
-    const nextIdx = index + direction;
-    if (nextIdx < 0 || nextIdx >= filteredCounters.length) return;
-    const ids = filteredCounters.map((c) => c.id);
-    const [moved] = ids.splice(index, 1);
-    ids.splice(nextIdx, 0, moved);
-    void reorderCounters(ids);
-  };
 
   const handleDragStart = (id: string) => {
     const ids = filteredCounters.map((c) => c.id);
@@ -189,22 +179,6 @@ export default function HomeScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={[styles.title, { color: palette.text }]}>{t('home_title')}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Reorder"
-          onPress={() => setReorderMode((v) => !v)}
-          style={[
-            styles.reorderToggle,
-            {
-              backgroundColor: reorderMode ? palette.accent : palette.surfaceMuted,
-            },
-          ]}>
-          <Ionicons
-            name="swap-vertical"
-            size={18}
-            color={reorderMode ? '#FFFFFF' : palette.textSecondary}
-          />
-        </Pressable>
       </View>
 
       {/* Summary Strip */}
@@ -289,18 +263,6 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {reorderMode ? (
-        <View style={[styles.reorderBanner, { backgroundColor: `${palette.accent}14` }]}>
-          <Ionicons name="reorder-three" size={18} color={palette.accent} />
-          <Text style={[styles.reorderBannerText, { color: palette.accent }]}>
-            {t('drag_reorder_hint')}
-          </Text>
-          <Pressable onPress={() => setReorderMode(false)}>
-            <Text style={[styles.reorderDoneText, { color: palette.accent }]}>{t('done')}</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
       {/* Counters List / Empty State */}
       <FlatList
         data={displayedCounters}
@@ -309,7 +271,7 @@ export default function HomeScreen() {
         initialNumToRender={8}
         maxToRenderPerBatch={6}
         windowSize={5}
-        removeClippedSubviews={Platform.OS === 'android'}
+        removeClippedSubviews={Platform.OS === 'android' && !draggingId}
         contentContainerStyle={styles.listContent}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
@@ -349,22 +311,13 @@ export default function HomeScreen() {
             ) : null}
           </View>
         }
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => (
           <CounterCard
             counter={item}
             todayCount={todayCountByCounter.get(item.id) ?? 0}
-            reorderMode={reorderMode}
-            isFirst={index === 0}
-            isLast={index === displayedCounters.length - 1}
             isDragging={draggingId === item.id}
             dragOffsetY={draggingId === item.id ? dragOffsetY : 0}
             onPress={() => router.push(`/counter/${item.id}`)}
-            onLongPress={() => {
-              setReorderMode(true);
-              if (Platform.OS !== 'web') {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              }
-            }}
             onEdit={() => router.push(`/counter/form?id=${item.id}`)}
             onTogglePin={() => void togglePinCounter(item.id)}
             onArchive={() => {
@@ -377,8 +330,6 @@ export default function HomeScreen() {
             }}
             onDelete={() => setPendingDelete(item)}
             onOpenMenu={() => setMenuCounter(item)}
-            onMoveUp={() => moveItem(index, -1)}
-            onMoveDown={() => moveItem(index, 1)}
             onDragStart={() => handleDragStart(item.id)}
             onDragUpdate={(dy) => handleDragUpdate(item.id, dy)}
             onDragEnd={handleDragEnd}
@@ -551,13 +502,6 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
   },
-  reorderToggle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   summaryCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -615,26 +559,6 @@ const styles = StyleSheet.create({
   filterText: {
     fontSize: 13.5,
     fontWeight: '600',
-  },
-  reorderBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: 16,
-    marginBottom: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    gap: 8,
-  },
-  reorderBannerText: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  reorderDoneText: {
-    fontSize: 13,
-    fontWeight: '700',
   },
   listContent: {
     paddingHorizontal: 16,

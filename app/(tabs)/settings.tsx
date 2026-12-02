@@ -731,7 +731,9 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: 13,
+    minHeight: 38,
+    justifyContent: 'center',
+    borderRadius: 14,
   },
   chipText: {
     fontSize: 13.5,
@@ -743,9 +745,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   swatch: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',

@@ -950,11 +950,16 @@ const styles = StyleSheet.create({
   topTitle: {
     fontSize: 18,
     fontWeight: '700',
+    flex: 1,
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
   saveBtn: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 14,
+    paddingVertical: 9,
+    borderRadius: 16,
+    minHeight: 38,
+    justifyContent: 'center',
   },
   saveBtnText: {
     color: '#FFFFFF',

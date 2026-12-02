@@ -40,16 +40,22 @@ export function ConfirmModal({
               accessibilityRole="button"
               accessibilityLabel={cancelLabel}
               onPress={onCancel}
-              style={[styles.btn, { backgroundColor: palette.surfaceMuted }]}>
+              style={({ pressed }) => [
+                styles.btn,
+                { backgroundColor: palette.surfaceMuted, opacity: pressed ? 0.78 : 1 },
+              ]}>
               <Text style={[styles.btnText, { color: palette.text }]}>{cancelLabel}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={confirmLabel}
               onPress={onConfirm}
-              style={[
+              style={({ pressed }) => [
                 styles.btn,
-                { backgroundColor: destructive ? palette.danger : palette.accent },
+                {
+                  backgroundColor: destructive ? palette.danger : palette.accent,
+                  opacity: pressed ? 0.82 : 1,
+                },
               ]}>
               <Text style={[styles.btnText, { color: '#FFFFFF' }]}>{confirmLabel}</Text>
             </Pressable>
@@ -92,7 +98,7 @@ const styles = StyleSheet.create({
   btn: {
     flex: 1,
     minHeight: 48,
-    borderRadius: 14,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,

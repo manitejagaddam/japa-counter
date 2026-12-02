@@ -460,11 +460,14 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 16,
     fontWeight: '700',
+    flexShrink: 1,
   },
   goalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   goalRatio: {
     fontSize: 13,
@@ -496,12 +499,15 @@ const styles = StyleSheet.create({
   },
   kpiCard: {
     width: '31.4%',
+    minWidth: 98,
+    minHeight: 74,
     flexGrow: 1,
     borderRadius: 18,
     borderWidth: 1,
     paddingVertical: 14,
     paddingHorizontal: 10,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 3,
   },
   kpiVal: {

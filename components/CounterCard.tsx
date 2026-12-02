@@ -19,46 +19,34 @@ interface CounterCardProps {
   counter: Counter;
   todayCount: number;
   previewMode?: boolean;
-  reorderMode?: boolean;
-  isFirst?: boolean;
-  isLast?: boolean;
   isDragging?: boolean;
   dragOffsetY?: number;
   onPress?: () => void;
-  onLongPress?: () => void;
   onEdit?: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
   onOpenMenu?: () => void;
   onTogglePin?: () => void;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
   onDragStart?: () => void;
   onDragUpdate?: (translationY: number) => void;
   onDragEnd?: () => void;
   onCardLayout?: (height: number) => void;
 }
 
-const SWIPE_ACTION_WIDTH = 174;
+const SWIPE_ACTION_WIDTH = 170;
 
 export const CounterCard = React.memo(function CounterCard({
   counter,
   todayCount,
   previewMode = false,
-  reorderMode = false,
-  isFirst = false,
-  isLast = false,
   isDragging = false,
   dragOffsetY = 0,
   onPress,
-  onLongPress,
   onEdit,
   onArchive,
   onDelete,
   onOpenMenu,
   onTogglePin,
-  onMoveUp,
-  onMoveDown,
   onDragStart,
   onDragUpdate,
   onDragEnd,
@@ -73,11 +61,11 @@ export const CounterCard = React.memo(function CounterCard({
   const startX = useSharedValue(0);
 
   const closeSwipe = () => {
-    translateX.value = withSpring(0, { damping: 20, stiffness: 240 });
+    translateX.set(withSpring(0, { damping: 20, stiffness: 240 }));
   };
 
   const panGesture = Gesture.Pan()
-    .enabled(!previewMode && !reorderMode)
+    .enabled(!previewMode && !isDragging)
     .activeOffsetX([-16, 16])
     .failOffsetY([-12, 12])
     .onStart(() => {
@@ -95,15 +83,12 @@ export const CounterCard = React.memo(function CounterCard({
       }
     });
 
-  const cardAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }],
-  }));
-
-  const dragHandleGesture = Gesture.Pan()
-    .enabled(reorderMode && !previewMode)
+  const dragGesture = Gesture.Pan()
+    .enabled(!previewMode)
+    .activateAfterLongPress(240)
     .runOnJS(true)
-    .activeOffsetY([-4, 4])
     .onStart(() => {
+      closeSwipe();
       onDragStart?.();
     })
     .onUpdate((e) => {
@@ -113,21 +98,21 @@ export const CounterCard = React.memo(function CounterCard({
       onDragEnd?.();
     });
 
+  const composedGesture = Gesture.Race(dragGesture, panGesture);
+
+  const cardAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
+
   const firstMantraLine = counter.mantraText ? counter.mantraText.split('\n')[0] : '';
 
   const cardInner = (
     <Pressable
       accessibilityRole={previewMode ? undefined : 'button'}
       accessibilityLabel={`${counter.name}, ${progress.currentBead} of ${progress.beadsPerMala}`}
-      onLongPress={() => {
-        if (!previewMode && !reorderMode) {
-          onLongPress?.();
-        }
-      }}
-      delayLongPress={320}
       onPress={() => {
-        if (previewMode || reorderMode) return;
-        if (translateX.value < -10) {
+        if (previewMode || isDragging) return;
+        if (translateX.get() < -10) {
           closeSwipe();
           return;
         }
@@ -138,7 +123,7 @@ export const CounterCard = React.memo(function CounterCard({
         {
           backgroundColor: palette.surface,
           borderColor: isDragging ? color : palette.border,
-          borderWidth: isDragging ? 1.8 : 1,
+          borderWidth: isDragging ? 2 : 1,
           shadowColor: palette.cardShadow,
         },
       ]}>
@@ -185,84 +170,50 @@ export const CounterCard = React.memo(function CounterCard({
         </View>
       </View>
 
-      {reorderMode ? (
-        <View style={styles.reorderCluster}>
-          <View style={styles.reorderBtns}>
-            <Pressable
-              accessibilityLabel={t('move_up')}
-              disabled={isFirst}
-              onPress={onMoveUp}
-              style={[
-                styles.reorderBtn,
-                { backgroundColor: palette.surfaceMuted, opacity: isFirst ? 0.35 : 1 },
-              ]}>
-              <Ionicons name="chevron-up" size={16} color={palette.text} />
-            </Pressable>
-            <Pressable
-              accessibilityLabel={t('move_down')}
-              disabled={isLast}
-              onPress={onMoveDown}
-              style={[
-                styles.reorderBtn,
-                { backgroundColor: palette.surfaceMuted, opacity: isLast ? 0.35 : 1 },
-              ]}>
-              <Ionicons name="chevron-down" size={16} color={palette.text} />
-            </Pressable>
+      <View style={styles.rightCol}>
+        <ProgressRing
+          size={60}
+          strokeWidth={5}
+          progress={progress.progressFraction}
+          color={color}
+          trackColor={palette.ringTrack}>
+          <View style={styles.ringTextWrap}>
+            <Text style={[styles.ringNum, { color: palette.text }]}>
+              {progress.currentBead}
+            </Text>
+            <Text style={[styles.ringDen, { color: palette.textMuted }]}>
+              /{progress.beadsPerMala}
+            </Text>
           </View>
-          <GestureDetector gesture={dragHandleGesture}>
-            <View
-              accessibilityLabel={t('drag_hint')}
-              style={[styles.dragHandle, { backgroundColor: `${color}1A` }]}>
-              <Ionicons name="reorder-three" size={24} color={color} />
-            </View>
-          </GestureDetector>
-        </View>
-      ) : (
-        <View style={styles.rightCol}>
-          <ProgressRing
-            size={60}
-            strokeWidth={5}
-            progress={progress.progressFraction}
-            color={color}
-            trackColor={palette.ringTrack}>
-            <View style={styles.ringTextWrap}>
-              <Text style={[styles.ringNum, { color: palette.text }]}>
-                {progress.currentBead}
-              </Text>
-              <Text style={[styles.ringDen, { color: palette.textMuted }]}>
-                /{progress.beadsPerMala}
-              </Text>
-            </View>
-          </ProgressRing>
-          {!previewMode && (onTogglePin || onOpenMenu) ? (
-            <View style={styles.cardTrailingBtns}>
-              {onTogglePin ? (
-                <Pressable
-                  accessibilityLabel={counter.pinned ? t('unpin') : t('pin')}
-                  hitSlop={8}
-                  onPress={onTogglePin}
-                  style={styles.pinBtn}>
-                  <Ionicons
-                    name={counter.pinned ? 'pin' : 'pin-outline'}
-                    size={15}
-                    color={counter.pinned ? color : palette.textMuted}
-                  />
-                </Pressable>
-              ) : null}
-              {onOpenMenu ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${counter.name} options`}
-                  hitSlop={10}
-                  onPress={onOpenMenu}
-                  style={styles.pinBtn}>
-                  <Ionicons name="ellipsis-vertical" size={16} color={palette.textMuted} />
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      )}
+        </ProgressRing>
+        {!previewMode && (onTogglePin || onOpenMenu) ? (
+          <View style={styles.cardTrailingBtns}>
+            {onTogglePin ? (
+              <Pressable
+                accessibilityLabel={counter.pinned ? t('unpin') : t('pin')}
+                hitSlop={8}
+                onPress={onTogglePin}
+                style={styles.pinBtn}>
+                <Ionicons
+                  name={counter.pinned ? 'pin' : 'pin-outline'}
+                  size={15}
+                  color={counter.pinned ? color : palette.textMuted}
+                />
+              </Pressable>
+            ) : null}
+            {onOpenMenu ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${counter.name} options`}
+                hitSlop={10}
+                onPress={onOpenMenu}
+                style={styles.pinBtn}>
+                <Ionicons name="ellipsis-vertical" size={16} color={palette.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
     </Pressable>
   );
 
@@ -270,63 +221,65 @@ export const CounterCard = React.memo(function CounterCard({
     return cardInner;
   }
 
-  if (reorderMode) {
-    return (
-      <View
-        onLayout={(e) => onCardLayout?.(e.nativeEvent.layout.height + 12)}
-        style={[
-          styles.reorderCardWrap,
-          {
-            zIndex: isDragging ? 50 : 1,
-            elevation: isDragging ? 8 : 0,
-            transform: [{ translateY: dragOffsetY }, { scale: isDragging ? 1.02 : 1 }],
-          },
-        ]}>
-        {cardInner}
-      </View>
-    );
-  }
-
   return (
-    <View style={styles.swipeWrap}>
-      <View style={styles.actionsBehind}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('edit')}
-          onPress={() => {
-            closeSwipe();
-            onEdit?.();
-          }}
-          style={[styles.swipeBtn, { backgroundColor: '#3B6FD9' }]}>
-          <Ionicons name="create-outline" size={20} color="#FFFFFF" />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={counter.archived ? t('unarchive') : t('archive')}
-          onPress={() => {
-            closeSwipe();
-            onArchive?.();
-          }}
-          style={[styles.swipeBtn, { backgroundColor: '#C9831B' }]}>
-          <Ionicons
-            name={counter.archived ? 'arrow-undo-outline' : 'archive-outline'}
-            size={20}
-            color="#FFFFFF"
-          />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('delete')}
-          onPress={() => {
-            closeSwipe();
-            onDelete?.();
-          }}
-          style={[styles.swipeBtn, { backgroundColor: palette.danger }]}>
-          <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
-        </Pressable>
-      </View>
+    <View
+      onLayout={(e) => onCardLayout?.(e.nativeEvent.layout.height + 12)}
+      style={[
+        styles.swipeWrap,
+        isDragging && styles.swipeWrapDragging,
+        {
+          transform: [{ translateY: dragOffsetY }, { scale: isDragging ? 1.025 : 1 }],
+        },
+      ]}>
+      {!isDragging ? (
+        <View style={styles.actionsBehind}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('edit')}
+            onPress={() => {
+              closeSwipe();
+              onEdit?.();
+            }}
+            style={({ pressed }) => [
+              styles.swipeBtn,
+              { backgroundColor: '#3B6FD9', opacity: pressed ? 0.8 : 1 },
+            ]}>
+            <Ionicons name="create-outline" size={20} color="#FFFFFF" />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={counter.archived ? t('unarchive') : t('archive')}
+            onPress={() => {
+              closeSwipe();
+              onArchive?.();
+            }}
+            style={({ pressed }) => [
+              styles.swipeBtn,
+              { backgroundColor: '#C9831B', opacity: pressed ? 0.8 : 1 },
+            ]}>
+            <Ionicons
+              name={counter.archived ? 'arrow-undo-outline' : 'archive-outline'}
+              size={20}
+              color="#FFFFFF"
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('delete')}
+            onPress={() => {
+              closeSwipe();
+              onDelete?.();
+            }}
+            style={({ pressed }) => [
+              styles.swipeBtn,
+              { backgroundColor: palette.danger, opacity: pressed ? 0.8 : 1 },
+            ]}>
+            <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      ) : null}
 
-      <GestureDetector gesture={panGesture}>
+      <GestureDetector gesture={composedGesture}>
         <Animated.View style={cardAnimStyle}>{cardInner}</Animated.View>
       </GestureDetector>
     </View>
@@ -338,7 +291,11 @@ const styles = StyleSheet.create({
     position: 'relative',
     marginBottom: 12,
     borderRadius: 20,
-    overflow: 'hidden',
+    zIndex: 1,
+  },
+  swipeWrapDragging: {
+    zIndex: 50,
+    elevation: 10,
   },
   actionsBehind: {
     position: 'absolute',
@@ -349,15 +306,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     alignItems: 'center',
-    gap: 6,
-    paddingRight: 4,
+    gap: 10,
+    paddingRight: 10,
   },
   swipeBtn: {
-    width: 52,
-    height: '88%',
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
   },
   card: {
     flexDirection: 'row',
@@ -443,31 +405,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-  },
-  reorderCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  reorderCardWrap: {
-    marginBottom: 12,
-  },
-  dragHandle: {
-    width: 42,
-    height: 60,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reorderBtns: {
-    flexDirection: 'column',
-    gap: 6,
-  },
-  reorderBtn: {
-    width: 34,
-    height: 30,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
